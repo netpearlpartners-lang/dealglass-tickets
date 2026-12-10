@@ -231,3 +231,14 @@ test("un ancien signalement sans numéro de DEAL garde un objet propre", () => {
   assert.equal(ticket.subject, "Signalement opérateur");
   assert.equal(ticket.dealNumber, null);
 });
+
+test("liste : filtre par DEAL", async () => {
+  const { handler } = setup({ emailEnabled: false });
+  const base = { type: "client", category: "rdv", subject: "Sujet test", message: "Message test" };
+  await call(handler, "POST", "/api/tickets", { token: "tok-op", body: { ...base, dealId: "deal-a" } });
+  await call(handler, "POST", "/api/tickets", { token: "tok-op", body: { ...base, dealId: "deal-b" } });
+  const onlyA = await call(handler, "GET", "/api/tickets?status=all&dealId=deal-a", { token: "tok-op" });
+  assert.equal(onlyA.status, 200);
+  assert.equal(onlyA.body.tickets.length, 1);
+  assert.equal(onlyA.body.tickets[0].dealId, "deal-a");
+});

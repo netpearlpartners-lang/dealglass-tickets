@@ -1,5 +1,5 @@
 /* Point d'entrée HTTP unique du service tickets.
-   GET    /api/tickets                 liste (filtres : status, type, priority, partnerKey, assignee, q)
+   GET    /api/tickets                 liste (filtres : status, type, priority, partnerKey, dealId, assignee, q)
    GET    /api/tickets?id=…            un ticket et son fil
    GET    /api/tickets?meta=1          libellés (types, catégories, priorités, statuts)
    POST   /api/tickets                 créer un ticket
@@ -58,7 +58,7 @@ export function createHandler(deps = {}) {
         const user = await identify(req, wix, config);
         const id = url.searchParams.get("id");
         if (id) return json({ ok: true, ...(await service.get(user, id)) }, 200, origin);
-        const filters = Object.fromEntries(["status", "type", "priority", "partnerKey", "assignee", "q"].map(k => [k, url.searchParams.get(k) || ""]));
+        const filters = Object.fromEntries(["status", "type", "priority", "partnerKey", "dealId", "assignee", "q"].map(k => [k, url.searchParams.get(k) || ""]));
         return json({ ok: true, role: user.role, ...(await service.list(user, filters)) }, 200, origin);
       } catch (e) { return fail(e, origin); }
     },
