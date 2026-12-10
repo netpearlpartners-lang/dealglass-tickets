@@ -264,3 +264,15 @@ test("partenaire sans vrai nom : l'équipe voit le nom du centre", async () => {
   const user = await identify(new Request("https://tickets.example/api/tickets", { headers: { authorization: "Bearer tok-nick", "x-dg-space": "partner" } }), wix, config);
   assert.equal(user.name, "CENTRE DEALGLASS");
 });
+
+test("catégories SAV et demande d'annulation acceptées", async () => {
+  const { handler } = setup({ emailEnabled: false });
+  for (const category of ["sav", "cancellation"]) {
+    const r = await call(handler, "POST", "/api/tickets", { token: "tok-op", body: { type: "client", dealId: "deal-a", category, subject: "Sujet " + category, message: "Message test" } });
+    assert.equal(r.status, 201, category);
+    assert.equal(r.body.ticket.category, category);
+  }
+  const meta = await call(handler, "GET", "/api/tickets?meta=1", { token: "tok-op" });
+  assert.equal(meta.body.categories.sav, "SAV");
+  assert.equal(meta.body.categories.cancellation, "Demande d'annulation");
+});
