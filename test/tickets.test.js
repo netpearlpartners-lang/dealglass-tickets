@@ -254,3 +254,13 @@ test("partenaire reconnu par la liste d'activation de l'appli Partner", async ()
   assert.equal(user.role, "partner");
   assert.equal(user.partnerKey, "marc");
 });
+
+test("partenaire sans vrai nom : l'équipe voit le nom du centre", async () => {
+  const { config } = setup({ emailEnabled: false });
+  const wix = createFakeWix({
+    members: { "tok-nick": { id: "pm-nick", name: "t.reynaud210719", fullName: "" } },
+    data: { DGPartnerActivationRoster: [{ id: "r1", partnerKey: "cdg", partnerName: "CENTRE DEALGLASS", partnerMemberId: "pm-nick", active: true }] }
+  });
+  const user = await identify(new Request("https://tickets.example/api/tickets", { headers: { authorization: "Bearer tok-nick", "x-dg-space": "partner" } }), wix, config);
+  assert.equal(user.name, "CENTRE DEALGLASS");
+});
