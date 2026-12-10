@@ -225,3 +225,9 @@ test("préflight CORS : origine autorisée seulement", async () => {
   const ko = await handler.OPTIONS(req("OPTIONS", "/api/tickets", { origin: "https://evil.example" }));
   assert.equal(ko.status, 403);
 });
+
+test("un ancien signalement sans numéro de DEAL garde un objet propre", () => {
+  const { ticket } = legacyToTicket({ id: "ev9", data: { dealNumber: "", message: "x", status: "nouveau" } }, null);
+  assert.equal(ticket.subject, "Signalement opérateur");
+  assert.equal(ticket.dealNumber, null);
+});
