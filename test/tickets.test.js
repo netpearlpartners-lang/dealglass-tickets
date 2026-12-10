@@ -5,6 +5,7 @@ import { createService } from "../lib/service.js";
 import { createHandler } from "../api/tickets.js";
 import { planAction, planCreate, canView, visibleMessages, publicDealNumber, formatRef, legacyToTicket } from "../lib/rules.js";
 import { buildEmail } from "../lib/email.js";
+import { identify } from "../lib/auth.js";
 import { createFakeWix } from "./fake-wix.js";
 
 const ADMIN = "e8429079-3d9a-4f8e-9c8a-df5db03c3cca";
@@ -241,4 +242,15 @@ test("liste : filtre par DEAL", async () => {
   assert.equal(onlyA.status, 200);
   assert.equal(onlyA.body.tickets.length, 1);
   assert.equal(onlyA.body.tickets[0].dealId, "deal-a");
+});
+
+test("partenaire reconnu par la liste d'activation de l'appli Partner", async () => {
+  const { config } = setup({ emailEnabled: false });
+  const wix = createFakeWix({
+    members: { "tok-roster": { id: "pm-roster", name: "Marc" } },
+    data: { DGPartnerActivationRoster: [{ id: "r1", partnerKey: "marc", partnerName: "Centre Marc", partnerMemberId: "pm-roster", active: true }] }
+  });
+  const user = await identify(new Request("https://tickets.example/api/tickets", { headers: { authorization: "Bearer tok-roster", "x-dg-space": "partner" } }), wix, config);
+  assert.equal(user.role, "partner");
+  assert.equal(user.partnerKey, "marc");
 });
