@@ -49,3 +49,17 @@ Stripe appelle ce point d'entrée ; le service crée une facture Stripe « Achat
   `STRIPE_INVOICES_WEBHOOK_SECRET` (secret de signature du webhook, `whsec_…`).
 - Sans ces variables, le service répond 503 et ne fait rien. Les événements de test (livemode false) sont ignorés.
 - Rejouable sans doublon (recherche de la facture par `metadata.dg_wallet_topup_id` + clés d'idempotence).
+
+## Cartes enregistrées des centres (`/api/cartes`)
+
+Appli Partner, rubrique « Mon solde » → « Mes cartes bancaires » (script `js/dg-partner-cards.js` du site Partner).
+Le centre enregistre jusqu'à 3 cartes (variable `CARDS_MAX`) sur la page Stripe sécurisée (Checkout en mode « setup ») ;
+au paiement par carte d'un DEAL, la page Stripe de l'ancien serveur les lui propose (même client Stripe, cartes marquées
+`allow_redisplay = always`).
+
+- Client Stripe du centre : table Wix `DGPartnerStripeCustomerLinks` (partnerKey → stripeCustomerId), la même que l'ancien
+  serveur. Sans liaison, le client est créé et la liaison enregistrée.
+- Même clé restreinte que les factures (`STRIPE_INVOICES_KEY`), qui doit aussi avoir **Checkout Sessions** et
+  **PaymentMethods** en écriture.
+- Les recharges (« Recharger mon solde », « Payer la différence ») ne proposent pas encore les cartes : l'ancien serveur
+  crée ces paiements sans client Stripe (à reprendre avec la refonte du serveur de paiement).
