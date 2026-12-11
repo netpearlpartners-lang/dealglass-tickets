@@ -36,3 +36,16 @@ Les tests utilisent une base Wix simulée en mémoire (`test/fake-wix.js`).
 ## À vérifier au premier essai réel
 - Envoi d'e-mail à un partenaire depuis le site Partner avec son contactId.
 - Identification d'un vrai compte partenaire (3 centres actifs ont aujourd'hui un compte relié).
+
+## Factures automatiques des recharges (`/api/stripe-factures`)
+
+Webhook Stripe. Quand un centre recharge son solde par carte (bouton « Recharger mon solde » ou « Payer la différence par carte »),
+Stripe appelle ce point d'entrée ; le service crée une facture Stripe « Achat de crédits DEAL », la marque payée
+(paiement reçu par carte) et l'envoie par e-mail au centre. Les DEAL réglés ensuite avec le solde ne sont pas refacturés.
+
+- Événements à cocher dans Stripe : `checkout.session.completed`, `checkout.session.async_payment_succeeded`.
+- Adresse : `https://dealglass-tickets.vercel.app/api/stripe-factures`.
+- Variables Vercel (Production) : `STRIPE_INVOICES_KEY` (clé restreinte : Factures = écriture, Clients = écriture),
+  `STRIPE_INVOICES_WEBHOOK_SECRET` (secret de signature du webhook, `whsec_…`).
+- Sans ces variables, le service répond 503 et ne fait rien. Les événements de test (livemode false) sont ignorés.
+- Rejouable sans doublon (recherche de la facture par `metadata.dg_wallet_topup_id` + clés d'idempotence).

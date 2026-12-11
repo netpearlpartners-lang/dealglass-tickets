@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Service de tickets DEALGLASS (clients finaux et centres partenaires).",
-  "engines": { "node": ">=22" },
+  "description": "Service de tickets DEALGLASS (clients finaux et centres partenaires) et factures automatiques des recharges Stripe.",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "test": "node --test test/tickets.test.js"
+    "test": "node --test test/tickets.test.js test/stripe-invoices.test.js"
   }
 }
