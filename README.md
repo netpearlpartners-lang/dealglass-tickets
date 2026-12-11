@@ -63,3 +63,9 @@ au paiement par carte d'un DEAL, la page Stripe de l'ancien serveur les lui prop
   **PaymentMethods** en écriture.
 - Les recharges (« Recharger mon solde », « Payer la différence ») ne proposent pas encore les cartes : l'ancien serveur
   crée ces paiements sans client Stripe (à reprendre avec la refonte du serveur de paiement).
+
+## Véhicule et assurance avant acceptation (`/api/dossiers`)
+
+`GET /api/dossiers?ids=…` (appli Partner) : immatriculation, modèle et assurance (véhicules 1 à 3) des DEAL attribués
+au centre connecté, pour les afficher dans la proposition avant acceptation (l'ancien serveur ne les transmet pas).
+Jamais le nom, le téléphone, l'e-mail ni l'adresse du client.

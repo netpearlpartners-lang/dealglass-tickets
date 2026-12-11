@@ -8,6 +8,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/tickets.test.js test/stripe-invoices.test.js test/cards.test.js"
+    "test": "node --test test/tickets.test.js test/stripe-invoices.test.js test/cards.test.js test/dossiers.test.js"
   }
 }
