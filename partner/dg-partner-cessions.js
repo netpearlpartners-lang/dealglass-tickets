@@ -808,6 +808,7 @@ async function start(){
  if(started||!active)return;
  const panel=$("partnerCessionsPanel");
  if(!panel)return;
+ if(!allowed()){panel.innerHTML='<p class="dg-cs-muted">Cette rubrique arrive bientôt.</p>';return;}
  started=true;
  skeleton(panel);wire();
  try{await loadCentre();}catch(e){$("dgCsMsg").textContent=errText(e);}
