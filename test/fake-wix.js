@@ -18,7 +18,7 @@ export function createFakeWix({ members = {}, data = {} } = {}) {
       if (!m) throw new HttpError(401, "membre_inconnu");
       return { status: "APPROVED", contactId: "", name: "", ...m };
     },
-    async query(collection, { filter = {}, sort, limit = 100, offset = 0 } = {}) {
+    async query(collection, { filter = {}, sort, limit = 100, offset = 0, fields } = {}) {
       let rows = table(collection).filter(r => matches(r, filter));
       if (sort?.length) {
         const { fieldName, order } = sort[0];
@@ -28,7 +28,8 @@ export function createFakeWix({ members = {}, data = {} } = {}) {
           return order === "DESC" ? -c : c;
         });
       }
-      return rows.slice(offset, offset + limit).map(r => ({ ...r }));
+      const page = rows.slice(offset, offset + limit).map(r => ({ ...r }));
+      return fields ? page.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => k === "id" || fields.includes(k)))) : page;
     },
     async queryAll(collection, filter = {}, sort) { return this.query(collection, { filter, sort, limit: 100000 }); },
     async get(collection, id) { const r = table(collection).find(x => x.id === id); return r ? { ...r } : null; },
@@ -36,6 +37,16 @@ export function createFakeWix({ members = {}, data = {} } = {}) {
       const saved = { ...row, id: randomUUID(), _createdDate: new Date(Date.now() + seq++).toISOString() };
       table(collection).push(saved);
       return { ...saved };
+    },
+    async replace(collection, id, data) {
+      const t = table(collection), i = t.findIndex(x => x.id === id);
+      if (i < 0) throw new HttpError(404, "introuvable");
+      t[i] = { ...data, id, _createdDate: t[i]._createdDate };
+      return { ...t[i] };
+    },
+    async remove(collection, id) {
+      const t = table(collection), i = t.findIndex(x => x.id === id);
+      if (i >= 0) t.splice(i, 1);
     },
     async patch(collection, id, fields) {
       const r = table(collection).find(x => x.id === id);

@@ -69,3 +69,15 @@ au paiement par carte d'un DEAL, la page Stripe de l'ancien serveur les lui prop
 `GET /api/dossiers?ids=…` (appli Partner) : immatriculation, modèle et assurance (véhicules 1 à 3) des DEAL attribués
 au centre connecté, pour les afficher dans la proposition avant acceptation (l'ancien serveur ne les transmet pas).
 Jamais le nom, le téléphone, l'e-mail ni l'adresse du client.
+
+## Cessions de créance des centres (`/api/cessions`)
+
+Reprise, pour chaque centre partenaire et à son nom, du dossier sinistre du site INTER GLASS (Otto Parbrizz) :
+fiche (pré-remplie depuis un DEAL payé du centre, ou client du centre), 5 pièces justificatives (photo compressée ou PDF
+de 12 Mo maximum, stockées en morceaux de 250 000 caractères), signature du client au doigt avec preuve
+(horodatage serveur, IP, navigateur, empreinte SHA-256), liste des assurances du centre (nom + e-mail sinistres),
+informations société du centre (cessionnaire : enseigne, société, adresse, téléphone, e-mail, SIREN, logo),
+envoi marqué (date + e-mail de l'assurance). Le PDF (cession, synthèse, déclaration de sinistre, ordre de réparation,
+notification, convention, pièces) est fabriqué dans le navigateur (`js/dg-partner-cessions.js` du site Partner).
+Collections Wix privées (site France) : `DGCessionDossiers`, `DGCessionDocuments`, `DGCessionAssureurs`, `DGCessionCentres`.
+Un centre ne voit jamais les dossiers, pièces, assurances ou informations d'un autre centre.
