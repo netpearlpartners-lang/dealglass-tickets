@@ -186,3 +186,30 @@ test("point d'entrée : origine, rôle, actions, IP de signature", async () => {
   assert.equal((await h.POST(req("POST", "", { action: "inconnue" }))).status, 400);
   assert.equal((await h.POST(req("POST", "", { action: "save", dossier: { nom: "x".repeat(10), notes: "y".repeat(430000) } }))).status, 413);
 });
+
+test("société : Kbis et RC Pro, un seul par type, remplacement, cloisonnement", async () => {
+  const { svc } = setup();
+  let c = await svc.centre(P1);
+  assert.deepEqual(c.documents, []);
+  assert.deepEqual(c.docsMissing, ["kbis", "rc_pro"]);
+  const base = { dossierId: "centre", mime: "application/pdf", name: "kbis.pdf" };
+  await assert.rejects(() => svc.uploadPart(P1, { ...base, docId: "kbis-aaaaaaaa", type: "carte_grise", part: 0, total: 1, data: "QUJD" }), e => e.code === "type_piece_inconnu");
+  await svc.uploadPart(P1, { ...base, docId: "kbis-aaaaaaaa", type: "kbis", part: 0, total: 1, data: "QUJD" });
+  c = await svc.centre(P1);
+  assert.deepEqual(c.docsMissing, ["rc_pro"]);
+  // un nouveau Kbis en 2 morceaux remplace l'ancien seulement une fois complet
+  await svc.uploadPart(P1, { ...base, docId: "kbis-bbbbbbbb", type: "kbis", part: 0, total: 2, data: "QUJD" });
+  assert.equal((await svc.centre(P1)).documents.filter(d => d.type === "kbis").length, 2);
+  await svc.uploadPart(P1, { ...base, docId: "kbis-bbbbbbbb", type: "kbis", part: 1, total: 2, data: "REVG" });
+  c = await svc.centre(P1);
+  assert.deepEqual(c.documents.filter(d => d.type === "kbis").map(d => d.docId), ["kbis-bbbbbbbb"]);
+  await svc.uploadPart(P1, { ...base, docId: "rcpro-aaaaaaaa", type: "rc_pro", name: "rc.pdf", part: 0, total: 1, data: "QUJD" });
+  assert.deepEqual((await svc.centre(P1)).docsMissing, []);
+  assert.equal((await svc.docPart(P1, "kbis-bbbbbbbb", 1)).data, "REVG");
+  // un autre centre ne voit ni ne lit ces documents
+  assert.deepEqual((await svc.centre(P2)).documents, []);
+  await assert.rejects(() => svc.docPart(P2, "kbis-bbbbbbbb", 0), e => e.code === "piece_introuvable");
+  await assert.rejects(() => svc.removeDoc(P2, "rcpro-aaaaaaaa"), e => e.code === "piece_introuvable");
+  await svc.removeDoc(P1, "rcpro-aaaaaaaa");
+  assert.deepEqual((await svc.centre(P1)).docsMissing, ["rc_pro"]);
+});
