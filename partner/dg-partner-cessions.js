@@ -10,6 +10,7 @@ const API='https://dealglass-tickets.vercel.app/api/cessions';
 const ENABLED=false;
 const CHUNK=250000;
 const DOC_TYPES=[["carte_grise","Carte grise"],["attestation","Attestation d’assurance"],["controle_technique","Contrôle technique"],["facture","Facture"],["bon_livraison","Bon de livraison du pare-brise"]];
+const CENTRE_DOC_TYPES=[["kbis","Extrait Kbis"],["rc_pro","Attestation RC professionnelle"]];
 const FIELDS=["prenom","nom","telephone","email","adresse","complementAdresse","codePostal","ville","immatriculation","vehicule","vitrage","assurance","numeroContrat","rdvDate","rdvHeure","lieuIntervention","dateSinistre","franchise","vin","anneeVehicule","assureurAdresse","assureurTel","assureurEmail","notes"];
 const MAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ERRORS={connexion_requise:"Connexion expirée. Reconnectez-vous.",membre_inconnu:"Connexion expirée. Reconnectez-vous.",partenaire_non_reconnu:"Votre compte n’est pas encore relié à un centre actif. Contactez DEALGLASS.",nom_requis:"Indiquez au moins le nom du client.",telephone_requis:"Indiquez le numéro de téléphone du client.",dossier_introuvable:"Ce dossier n’existe plus.",dossier_existe_deja:"Un dossier existe déjà pour ce DEAL.",deal_non_paye:"Le DEAL doit être payé pour créer la cession de créance.",deal_introuvable:"DEAL introuvable.",lu_et_approuve_requis:"Le client doit cocher « J’ai lu et j’approuve ».",signature_invalide:"Signature illisible : recommencez.",signature_requise:"Faites d’abord signer le client.",email_assurance_invalide:"Adresse e-mail de l’assurance invalide.",nom_assurance_requis:"Indiquez le nom de l’assurance.",assurance_existe_deja:"Cette assurance existe déjà dans la liste : utilisez « Modifier ».",societe_incomplete:"Indiquez l’enseigne et la raison sociale.",siren_invalide:"Le SIREN doit compter 9 chiffres (ou 14 pour un SIRET).",email_invalide:"Adresse e-mail invalide.",logo_invalide:"Logo : choisissez une image PNG ou JPEG.",logo_trop_lourd:"Logo trop lourd : choisissez une image plus petite.",format_non_accepte:"Format non accepté : photo (JPG, PNG…) ou PDF uniquement.",piece_introuvable:"Document introuvable.",requete_trop_grande:"Envoi trop lourd.",erreur_interne:"Service momentanément indisponible. Réessayez dans un instant."};
@@ -18,7 +19,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const eur=n=>(Math.round((+n||0)*100)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const fr=s=>{if(!s)return "";const [y,m,d]=String(s).slice(0,10).split("-");return d?d+"/"+m+"/"+y:s;};
 const errText=e=>{const m=String(e?.message||"");if(ERRORS[m])return ERRORS[m];if(m.startsWith("a_completer_"))return "À compléter avant signature : "+m.slice(12).split("_").join(", ")+".";return ERRORS.erreur_interne;};
-let active=false,started=false,centre=null,centreComplete=false,centreMissing=[],assureurs=[],dossiers=[],current=null,docs=[],pendingDeal=null;
+let centreDocs=[],active=false,started=false,centre=null,centreComplete=false,centreMissing=[],assureurs=[],dossiers=[],current=null,docs=[],pendingDeal=null;
 
 function allowed(){
  if(ENABLED)return true;
@@ -309,6 +310,16 @@ async function buildDossierPdf(data,attachments){
    }else plan.push({html:annexPage(label,a.name,"data:"+a.mime+";base64,"+a.base64)});
   }
  }
+ for(const [type,label] of CENTRE_DOC_TYPES){
+  const list=attachments.filter(a=>a.type===type);
+  if(!list.length){plan.push({html:annexPage(label,"Document non fourni.",null)});continue;}
+  for(const a of list){
+   if(a.mime==="application/pdf"){
+    let pdf=null;try{pdf=await PDFDocument.load(b64ToBytes(a.base64),{ignoreEncryption:true});}catch(e){}
+    plan.push({html:annexPage(label,pdf?"Document PDF joint ("+a.name+") – pages suivantes.":"Le fichier PDF « "+a.name+" » n’a pas pu être intégré : téléchargez-le séparément depuis « Ma société ».",null),pdf});
+   }else plan.push({html:annexPage(label,a.name,"data:"+a.mime+";base64,"+a.base64)});
+  }
+ }
  const allHtml=htmlPages.concat(plan.map(p=>p.html));
  const total=allHtml.length+plan.reduce((s,p)=>s+(p.pdf?p.pdf.getPageCount():0),0);
  const wrap=document.createElement("div");wrap.className="igd-wrap";
@@ -357,6 +368,8 @@ function mailTexts(d){
  const pieces=["l’acte de cession de créance signé","la déclaration de sinistre","l’ordre de réparation","la notification de cession","la convention"];
  const labels={carte_grise:"la carte grise",attestation:"l’attestation d’assurance",controle_technique:"la copie du contrôle technique",facture:"la facture",bon_livraison:"le bon de livraison du pare-brise"};
  for(const [t] of DOC_TYPES)if(docs.some(x=>x.type===t))pieces.push(labels[t]);
+ if(centreDocs.some(x=>x.type==="kbis"))pieces.push("l’extrait Kbis de notre société");
+ if(centreDocs.some(x=>x.type==="rc_pro"))pieces.push("notre attestation d’assurance responsabilité civile professionnelle");
  const body="Madame, Monsieur,\n\nVeuillez trouver ci-joint le dossier de cession de créance relatif au sinistre bris de glace de votre assuré(e) "+nom+
   (d.vehicule?", véhicule "+d.vehicule:"")+(d.immatriculation?" immatriculé "+d.immatriculation:"")+
   (d.numeroContrat?", sinistre n° "+d.numeroContrat:"")+(ds?", survenu le "+ds:"")+".\n\n"+
@@ -514,6 +527,7 @@ function skeleton(panel){
     '<label>Téléphone *<input name="tel" type="tel" autocomplete="off"></label><label>E-mail *<input name="email" type="email" autocomplete="off"></label><label>SIREN *<input name="siren" inputmode="numeric" autocomplete="off" placeholder="123 456 789"></label>'+
     '<label>Logo (facultatif, PNG ou JPEG)<input type="file" id="dgCsLogoFile" accept="image/png,image/jpeg"></label>'+
    '</div><img id="dgCsLogoPreview" class="dg-cs-logo" alt="Logo" hidden><p><button type="button" class="btn alt" id="dgCsLogoRemove" hidden>Retirer le logo</button></p>'+
+   '<fieldset><legend>Documents de la société</legend><p class="dg-cs-muted">Demandés par les assurances : ils sont joints automatiquement à la fin de chaque dossier de cession de créance. Photo ou PDF. Un nouveau document remplace l’ancien.</p><div id="dgCsCentreDocs"></div></fieldset>'+
    '<p class="dg-cs-err" id="dgCsSocErr" role="alert"></p><div class="dg-cs-actions"><button class="btn" type="submit" id="dgCsSocSave">Enregistrer</button><button class="btn alt" type="button" data-cs-back>← Retour aux dossiers</button></div></form></div>'+
   '<datalist id="dgCsVitrages"><option>Pare-brise</option><option>Réparation d’impact</option><option>Vitre latérale</option><option>Lunette arrière</option><option>Toit vitré</option></datalist>';
 }
@@ -524,7 +538,13 @@ function showTab(name){
 }
 function renderSocAlert(){
  const a=$("dgCsSocAlert");
- if(centreComplete){a.hidden=true;return;}
+ if(centreComplete){
+  const miss=CENTRE_DOC_TYPES.filter(([t])=>!centreDocs.some(d=>d.type===t)).map(([,l])=>l);
+  if(!miss.length){a.hidden=true;return;}
+  a.hidden=false;
+  a.innerHTML='📎 Les assurances demandent votre <b>'+esc(miss.join(" et "))+'</b> : ajoutez-les dans Ma société, ils seront joints à chaque dossier. <button type="button" class="btn alt" id="dgCsSocFix">Ajouter</button>';
+  $("dgCsSocFix").onclick=openSoc;return;
+ }
  a.hidden=false;
  a.innerHTML='⚠️ Complétez d’abord <b>Ma société</b> (raison sociale, adresse, SIREN…) : ces informations figurent sur la cession de créance. <button type="button" class="btn alt" id="dgCsSocFix">Compléter</button>';
  $("dgCsSocFix").onclick=openSoc;
@@ -572,13 +592,14 @@ function aReset(){const f=$("dgCsAssurForm");f.reset();f.elements.id.value="";$(
 /* ---------- société ---------- */
 async function loadCentre(){
  const out=await api("GET","?centre=1");
- centre=out.centre||{};centreComplete=out.complete===true;centreMissing=out.missing||[];renderSocAlert();
+ centre=out.centre||{};centreComplete=out.complete===true;centreMissing=out.missing||[];centreDocs=out.documents||[];renderSocAlert();renderCentreDocs();
 }
 function openSoc(){
  const f=$("dgCsSocForm");
  for(const k of ["enseigne","societe","adresse","cp","ville","tel","email","siren"])f.elements[k].value=centre?.[k]||"";
  const img=$("dgCsLogoPreview");img.hidden=!centre?.logo;if(centre?.logo)img.src=centre.logo;$("dgCsLogoRemove").hidden=!centre?.logo;
  f.dataset.logo=centre?.logo||"";$("dgCsSocErr").textContent="";
+ renderCentreDocs();
  showTab("soc");
 }
 async function logoFromFile(file){
@@ -593,6 +614,18 @@ async function logoFromFile(file){
   return out;
  }finally{URL.revokeObjectURL(url);}
 }
+
+function renderCentreDocs(){
+ const box=$("dgCsCentreDocs");if(!box)return;
+ box.innerHTML=CENTRE_DOC_TYPES.map(([type,label])=>{
+  const d=centreDocs.find(x=>x.type===type);
+  return '<div class="dg-cs-doc"><div class="dg-cs-doc-head"><b>'+(d?"✅ ":"⬜ ")+esc(label)+'</b>'+
+   '<label class="btn alt dg-cs-add">📎 '+(d?"Remplacer":"Télécharger")+'<input type="file" accept="image/*,application/pdf" data-ctype="'+type+'" hidden></label></div>'+
+   (d?'<div class="dg-cs-file-row"><span>'+(d.mime==="application/pdf"?"📄":"🖼️")+" "+esc(d.name)+' <small>'+Math.max(1,Math.round((d.size||0)/1024))+' Ko · ajouté le '+esc(d.createdAt?new Date(d.createdAt).toLocaleDateString("fr-FR"):"—")+'</small></span><span class="dg-cs-actions"><button type="button" class="btn alt" data-cdl="'+esc(d.docId)+'">⬇ Voir</button><button type="button" class="btn danger" data-crm="'+esc(d.docId)+'" aria-label="Supprimer">🗑</button></span></div>':'<p class="dg-cs-muted">Non fourni</p>')+
+   '</div>';
+ }).join("");
+}
+async function reloadCentreDocs(){const out=await api("GET","?centre=1");centreDocs=out.documents||[];renderCentreDocs();renderSocAlert();}
 
 /* ---------- fiche ---------- */
 function snapshot(){
@@ -651,7 +684,7 @@ function needCentre(){
 async function buildFile(btn){
  const snap=Object.assign({},current.dossier,snapshot());
  const atts=[];
- for(const d of docs){btn.textContent="⏳ Chargement : "+d.name.slice(0,22)+"…";atts.push(await getDocData(d));}
+ for(const d of docs.concat(centreDocs)){btn.textContent="⏳ Chargement : "+d.name.slice(0,22)+"…";atts.push(await getDocData(d));}
  btn.textContent="⏳ Création du PDF…";
  const blob=await buildDossierPdf(snap,atts);
  const nom=[snap.nom,snap.prenom].filter(Boolean).join("-").replace(/[^A-Za-zÀ-ÿ0-9-]+/g,"-")||"client";
@@ -733,7 +766,7 @@ function wire(){
   const snap=Object.assign({},current.dossier,snapshot());
   if(!current.dossier.signatureClient){toast("Faites d’abord signer le client : la cession de créance doit être signée avant l’envoi.");return;}
   if(!MAIL_RE.test(String(snap.assureurEmail||"").trim())){toast("E-mail de l’assurance manquant : choisissez l’assurance dans la liste ou complétez son e-mail.");$("dgCsForm").elements.assureurEmail.focus();return;}
-  const missing=DOC_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>l);
+  const missing=DOC_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>l).concat(CENTRE_DOC_TYPES.filter(([t])=>!centreDocs.some(d=>d.type===t)).map(([,l])=>l+" (Ma société)"));
   const btn=$("dgCsSend");btn.disabled=true;const old=btn.textContent;
   try{
    const {blob,nom}=await buildFile(btn);
@@ -775,6 +808,21 @@ function wire(){
   try{const data=await logoFromFile(file);$("dgCsSocForm").dataset.logo=data;const img=$("dgCsLogoPreview");img.src=data;img.hidden=false;$("dgCsLogoRemove").hidden=false;}
   catch(err){$("dgCsSocErr").textContent="Image illisible : choisissez un fichier PNG ou JPEG.";}
  });
+ $("dgCsCentreDocs").addEventListener("change",async e=>{
+  const input=e.target.closest("input[type=file]");if(!input||!input.files.length)return;
+  const file=input.files[0],type=input.dataset.ctype,label=input.closest(".dg-cs-add");
+  label.classList.add("busy");label.firstChild.textContent="⏳ Envoi… ";
+  try{await uploadDoc("centre",type,file,p=>{label.firstChild.textContent="⏳ "+Math.round(p*100)+" % ";});await reloadCentreDocs();toast("✓ Document enregistré");}
+  catch(err){toast(err?.message&&!ERRORS[err.message]?err.message:errText(err));renderCentreDocs();}
+ });
+ $("dgCsCentreDocs").addEventListener("click",async e=>{
+  const dl=e.target.closest("[data-cdl]"),rm=e.target.closest("[data-crm]");
+  if(dl){dl.disabled=true;try{const d=centreDocs.find(x=>x.docId===dl.dataset.cdl);const f=await getDocData(d);downloadBlob(new Blob([b64ToBytes(f.base64)],{type:f.mime}),f.name);}catch(err){toast("Téléchargement impossible.");}dl.disabled=false;return;}
+  if(rm){
+   if(rm.dataset.confirm!=="1"){rm.dataset.confirm="1";rm.textContent="Confirmer ?";setTimeout(()=>{if(rm.isConnected){rm.dataset.confirm="";rm.textContent="🗑";}},4000);return;}
+   rm.disabled=true;try{await api("POST","",{action:"removeDoc",docId:rm.dataset.crm});await reloadCentreDocs();toast("Document supprimé");}catch(err){rm.disabled=false;toast("Suppression impossible.");}
+  }
+ });
  $("dgCsLogoRemove").onclick=()=>{$("dgCsSocForm").dataset.logo="";$("dgCsLogoPreview").hidden=true;$("dgCsLogoRemove").hidden=true;$("dgCsLogoFile").value="";};
  $("dgCsSocForm").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -784,7 +832,7 @@ function wire(){
   const miss=["enseigne","societe","adresse","cp","ville","tel","email","siren"].filter(k=>!data[k]);
   if(miss.length){err.textContent="Tous les champs marqués * sont nécessaires sur la cession de créance.";el[miss[0]].focus();return;}
   const btn=$("dgCsSocSave");btn.disabled=true;
-  try{const out=await api("POST","",{action:"saveCentre",centre:data});centre=out.centre;centreComplete=out.complete===true;centreMissing=out.missing||[];renderSocAlert();toast("✓ Informations de la société enregistrées");showTab("list");void loadList();}
+  try{const out=await api("POST","",{action:"saveCentre",centre:data});centre=out.centre;centreComplete=out.complete===true;centreMissing=out.missing||[];centreDocs=out.documents||centreDocs;renderSocAlert();toast("✓ Informations de la société enregistrées");showTab("list");void loadList();}
   catch(e2){err.textContent="Enregistrement impossible : "+errText(e2);}
   finally{btn.disabled=false;}
  });
