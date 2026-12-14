@@ -90,7 +90,9 @@ test("contrôles : administrateur seul, motif, choix d'impact, hors zone, récup
   await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse" }), e => e.code === "impact_a_choisir");
   await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true, outOfZone: true }), e => e.code === "hors_zone_sans_penalite");
   await assert.rejects(() => svc.decide(ADMIN, { ...base, partnerKey: "crm-autre-centre", reasonCode: "sans_reponse", impact: true }), e => e.code === "centre_non_lie_au_deal");
-  await wix.patch(DEALS, D_UNPAID, { assignedPartnerKey: KEY, status: "assigned" });
+  await wix.patch(DEALS, D_UNPAID, { assignmentZoneStatus: "outside" });
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true }), e => e.code === "hors_zone_sans_penalite");
+  await wix.patch(DEALS, D_UNPAID, { assignmentZoneStatus: "covered", assignedPartnerKey: KEY, status: "assigned" });
   await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true }), e => e.code === "recuperation_non_faite");
 });
 
