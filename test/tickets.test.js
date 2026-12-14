@@ -313,3 +313,14 @@ test("ancien ticket sans DEAL : relié à l'ouverture par l'équipe ; liaison ma
   assert.equal(ok.body.ticket.dealNumber, 20031);
   assert.equal((await call(handler, "POST", "/api/tickets?id=" + id2, { token: "tok-p2", space: "partner", origin: PARTNER_ORIGIN, body: { action: "link_deal", dealNumber: 20031 } })).status, 403);
 });
+
+test("équipe : le ticket renvoie l'état du DEAL relié (pour le recrédit) ; jamais au partenaire", async () => {
+  const { handler, wix } = setup();
+  Object.assign(wix.tables.get("DGDealDistribution").find(d => d.id === "deal-a"), { status: "paid", walletPaymentCents: 12000, walletPaymentMethod: "wallet", walletPaymentStatus: "paid" });
+  const t = await call(handler, "POST", "/api/tickets", { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN, body: { dealId: "deal-a", category: "cancellation", subject: "Annulation", message: "Prestation non réalisée" } });
+  const id = t.body.ticket.id;
+  const a = await call(handler, "GET", "/api/tickets?id=" + id, { token: "tok-admin" });
+  assert.deepEqual([a.body.deal.status, a.body.deal.paidCents, a.body.deal.partnerKey], ["paid", 12000, "lyon"]);
+  const p = await call(handler, "GET", "/api/tickets?id=" + id, { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN });
+  assert.equal(p.body.deal, undefined);
+});
