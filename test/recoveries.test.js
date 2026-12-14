@@ -1,0 +1,111 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadConfig } from "../lib/config.js";
+import { createRecoveries, parseAudit, DEALS, RECOVERY_AUDIT } from "../lib/recoveries.js";
+import { createRecoveriesHandler } from "../api/recuperations.js";
+import { createFakeWix } from "./fake-wix.js";
+
+const ADMIN = { role: "admin", memberId: "admin-1", name: "Chris" };
+const OP = { role: "operator", memberId: "op-1" };
+const KEY = "crm-791e29ff-f45c-41b9-915a-248654d18bd2";
+const D_UNPAID = "0312cfac-b8d7-4b7b-bd94-b406c6b6ed0c";
+const D_PAID = "9ae0f249-579e-4e8b-a3d7-6c2197b6dc94";
+const NOW = "2026-12-14T16:00:00.000Z";
+const REF = "rec-aaaaaaaa";
+
+function setup() {
+  const wix = createFakeWix({
+    members: { "tok-a": { id: "e8429079-3d9a-4f8e-9c8a-df5db03c3cca", name: "Chris" }, "tok-o": { id: "op-x" } },
+    data: {
+      [DEALS]: [
+        { id: D_UNPAID, dealNumber: 20212, status: "waiting", assignedPartnerKey: "", auditJson: "" },
+        { id: D_PAID, dealNumber: 20206, status: "waiting", assignedPartnerKey: "", auditJson: JSON.stringify([
+          { type: "partner_rejection", at: "2026-12-14T15:58:00.000Z", partnerKey: KEY, dealNumber: 20206, afterAcceptance: true, inZone: true },
+          { type: "partner_rejection", at: "2026-11-01T10:00:00.000Z", partnerKey: KEY, dealNumber: 20206, afterAcceptance: true, inZone: true }
+        ]) }
+      ],
+      [RECOVERY_AUDIT]: [{ dealId: D_UNPAID, previousPartnerKey: KEY, action: "undo_wrong_assignment" }]
+    }
+  });
+  const svc = createRecoveries({ wix, clock: () => NOW });
+  return { wix, svc };
+}
+const audit = async (wix, id) => parseAudit((await wix.get(DEALS, id)).auditJson);
+const base = { dealId: D_UNPAID, partnerKey: KEY, partnerName: "CLEMENT MEBROUK", recoveryRef: REF };
+
+test("motifs : chaque motif a un impact par défaut ; « autre » oblige à choisir", () => {
+  const { svc } = setup();
+  const r = svc.reasons();
+  assert.equal(r.find(x => x.code === "erreur_attribution").impact, false);
+  assert.equal(r.find(x => x.code === "sans_reponse").impact, true);
+  assert.equal(r.find(x => x.code === "autre").impact, null);
+});
+
+test("DEAL non accepté, avec impact : un refus compté dans le score est ajouté, une seule fois", async () => {
+  const { wix, svc } = setup();
+  const out = await svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true });
+  assert.equal(out.decision.penaltyAdded, 1);
+  let a = await audit(wix, D_UNPAID);
+  const rej = a.filter(e => e.type === "partner_rejection");
+  assert.equal(rej.length, 1);
+  assert.deepEqual([rej[0].afterAcceptance, rej[0].inZone, rej[0].partnerKey, rej[0].dealNumber, rej[0].adminPenalty, rej[0].acceptedByCentre], [true, true, KEY, 20212, true, false]);
+  const again = await svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true });
+  assert.equal(again.already, true);
+  a = await audit(wix, D_UNPAID);
+  assert.equal(a.filter(e => e.type === "partner_rejection").length, 1);
+  assert.equal(a.filter(e => e.type === "admin_recovery_score_decision").length, 1);
+});
+
+test("DEAL non accepté, sans impact : aucun refus, décision tracée", async () => {
+  const { wix, svc } = setup();
+  await svc.decide(ADMIN, { ...base, reasonCode: "erreur_attribution", impact: false });
+  const a = await audit(wix, D_UNPAID);
+  assert.equal(a.filter(e => e.type === "partner_rejection").length, 0);
+  assert.equal(a.find(e => e.type === "admin_recovery_score_decision").impact, false);
+});
+
+test("DEAL payé, sans impact : le refus récent enregistré par le serveur est neutralisé (l'ancien reste)", async () => {
+  const { wix, svc } = setup();
+  const out = await svc.decide(ADMIN, { ...base, dealId: D_PAID, reasonCode: "demande_client", impact: false, wasAccepted: true });
+  assert.equal(out.decision.penaltiesExcused, 1);
+  const a = await audit(wix, D_PAID);
+  assert.equal(a.filter(e => e.type === "partner_rejection").length, 1, "le refus de novembre n'est pas touché");
+  const ex = a.find(e => e.type === "partner_rejection_excused");
+  assert.equal(ex.excusedReasonCode, "demande_client");
+  assert.equal(ex.at, "2026-12-14T15:58:00.000Z");
+});
+
+test("DEAL payé, avec impact : le refus du serveur suffit, pas de doublon", async () => {
+  const { wix, svc } = setup();
+  const out = await svc.decide(ADMIN, { ...base, dealId: D_PAID, reasonCode: "refus_centre", impact: true, wasAccepted: true });
+  assert.equal(out.decision.penaltyAdded, 0);
+  assert.equal((await audit(wix, D_PAID)).filter(e => e.type === "partner_rejection").length, 2);
+});
+
+test("contrôles : administrateur seul, motif, choix d'impact, hors zone, récupération faite, bon centre", async () => {
+  const { wix, svc } = setup();
+  await assert.rejects(() => svc.decide(OP, { ...base, reasonCode: "sans_reponse", impact: true }), e => e.code === "reserve_administrateur");
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "x", impact: true }), e => e.code === "motif_inconnu");
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "autre", impact: true, reason: "court" }), e => e.code === "motif_a_preciser");
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse" }), e => e.code === "impact_a_choisir");
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true, outOfZone: true }), e => e.code === "hors_zone_sans_penalite");
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, partnerKey: "crm-autre-centre", reasonCode: "sans_reponse", impact: true }), e => e.code === "centre_non_lie_au_deal");
+  await wix.patch(DEALS, D_UNPAID, { assignedPartnerKey: KEY, status: "assigned" });
+  await assert.rejects(() => svc.decide(ADMIN, { ...base, reasonCode: "sans_reponse", impact: true }), e => e.code === "recuperation_non_faite");
+});
+
+test("point d'entrée : origine, administrateur, action", async () => {
+  const { wix } = setup();
+  const h = createRecoveriesHandler({ config: loadConfig({}), wix, clock: () => NOW });
+  const req = (method, body, token = "tok-a", origin = "https://www.dealglass.center") => new Request("https://x/api/recuperations", {
+    method, headers: { origin, authorization: "Bearer " + token, "x-dg-space": "team", "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined
+  });
+  assert.equal((await h.GET(req("GET", null, "tok-a", "https://evil.example"))).status, 403);
+  const g = await (await h.GET(req("GET"))).json();
+  assert.ok(g.reasons.length >= 8);
+  assert.equal((await h.POST(req("POST", { action: "x" }))).status, 400);
+  const r = await h.POST(req("POST", { action: "decide", ...base, reasonCode: "sans_reponse", impact: true }));
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).decision.penaltyAdded, 1);
+  assert.equal((await h.POST(req("POST", { action: "decide", ...base, reasonCode: "sans_reponse", impact: true }, "tok-o"))).status, 403);
+});
