@@ -433,7 +433,15 @@ const STYLE=`
 #partnerCessionsPanel .dg-cs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px}
 #partnerCessionsPanel .dg-cs-wide{grid-column:1/-1}
 #partnerCessionsPanel label{display:block;font-size:12px;font-weight:700;color:#d9c9ed}
-#partnerCessionsPanel input,#partnerCessionsPanel select,#partnerCessionsPanel textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:42px;padding:8px 10px;border-radius:10px;border:1px solid #6d5a95;background:#fff;color:#1d1726;font:inherit;font-size:14px}
+#partnerCessionsPanel input,#partnerCessionsPanel select,#partnerCessionsPanel textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid #5b4a7d;background:#1b1625;color:#f7efff;font:inherit;font-size:14px;color-scheme:dark}
+#partnerCessionsPanel input::placeholder,#partnerCessionsPanel textarea::placeholder,.dg-cs-send input::placeholder,.dg-cs-send textarea::placeholder{color:#9d8cba}
+#partnerCessionsPanel input:focus,#partnerCessionsPanel select:focus,#partnerCessionsPanel textarea:focus,.dg-cs-send input:focus,.dg-cs-send textarea:focus{outline:none;border-color:#a78bfa;box-shadow:0 0 0 3px rgba(167,139,250,.25)}
+#partnerCessionsPanel select option{background:#1b1625;color:#f7efff}
+#partnerCessionsPanel input[type=file]{padding:8px;min-height:0}
+#partnerCessionsPanel #dgCsSearch{margin:6px 0 12px;padding-left:38px;background:#1b1625 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23b9a9cf' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 13px center}
+#partnerCessionsPanel .dg-cs-assur-card{border:1px solid #3c3352;border-radius:12px;background:#241d31;padding:10px 12px;font-size:13.5px;line-height:1.5}
+#partnerCessionsPanel .dg-cs-assur-card b{color:#fff}#partnerCessionsPanel .dg-cs-assur-card .dg-cs-muted{display:block}
+#partnerCessionsPanel .dg-cs-quick{border:1px dashed #8162b2;border-radius:12px;padding:12px;margin-top:8px;background:#211a2d}
 #partnerCessionsPanel textarea{min-height:80px}
 #partnerCessionsPanel .dg-cs-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #3c3352;border-radius:12px;margin:8px 0;background:#241d31;cursor:pointer}
 #partnerCessionsPanel .dg-cs-row:hover{border-color:#9777cb}
@@ -460,7 +468,7 @@ const STYLE=`
 .dg-cs-pad{display:block;width:100%;height:260px;background:#fff;border-radius:12px;touch-action:none;cursor:crosshair}
 .dg-cs-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.dg-cs-spacer{flex:1}
 .dg-cs-send label{display:block;font-size:13px;color:#d9c9ed;margin:10px 0}
-.dg-cs-send input,.dg-cs-send textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid #6d5a95;background:#fff;color:#1d1726;font:inherit;font-size:14px}
+.dg-cs-send input,.dg-cs-send textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid #5b4a7d;background:#1b1625;color:#f7efff;font:inherit;font-size:14px;color-scheme:dark}
 .dg-cs-warn{background:#3b3016;border:1px solid #7a5a12;color:#ffd98a;border-radius:10px;padding:8px 12px;font-size:13px}
 .dg-cs-steps{display:flex;flex-direction:column;gap:8px;margin-top:8px}.dg-cs-steps .btn{width:100%;text-align:center}
 .dg-cs-box .btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 16px;border-radius:12px;border:0;background:#7750f1;color:#fff;font:inherit;font-weight:800;cursor:pointer}.dg-cs-box .btn.alt{background:transparent;border:1px solid #9777cb;color:#f7efff}.dg-cs-box .btn:disabled{opacity:.6;cursor:wait}
@@ -488,7 +496,12 @@ function skeleton(panel){
    '<fieldset><legend>Véhicule et assurance</legend><div class="dg-cs-grid">'+
     '<label>Immatriculation<input name="immatriculation" placeholder="AB-123-CD" autocomplete="off"></label><label>Véhicule (marque, modèle)<input name="vehicule" autocomplete="off"></label>'+
     '<label>Vitrage<input name="vitrage" list="dgCsVitrages" autocomplete="off"></label>'+
-    '<label>Assurance<select name="assurance" id="dgCsAssurSel"></select><input id="dgCsAssurAutre" placeholder="Nom de l’assurance" aria-label="Nom de l’assurance (hors liste)" autocomplete="off" hidden></label>'+
+    '<label>Assurance<select name="assurance" id="dgCsAssurSel"></select></label>'+
+    '<div class="dg-cs-wide"><div class="dg-cs-assur-card" id="dgCsAssurCard"></div>'+
+     '<div class="dg-cs-quick" id="dgCsAssurQuick" hidden><b>➕ Enregistrer une nouvelle assurance</b><p class="dg-cs-muted">Elle sera ajoutée à votre liste « Assurances » et proposée dans le menu pour vos prochains dossiers.</p><div class="dg-cs-grid">'+
+      '<label>Nom de l’assurance *<input id="dgCsQNom" autocomplete="off"></label><label>E-mail sinistres *<input id="dgCsQEmail" type="email" autocomplete="off" placeholder="sinistres@assurance.fr"></label>'+
+      '<label class="dg-cs-wide">Adresse postale<input id="dgCsQAdresse" autocomplete="off"></label><label>Téléphone<input id="dgCsQTel" type="tel" autocomplete="off"></label>'+
+     '</div><p class="dg-cs-err" id="dgCsQErr" role="alert"></p><div class="dg-cs-actions"><button type="button" class="btn" id="dgCsQSave">Enregistrer et sélectionner</button><button type="button" class="btn alt" id="dgCsQCancel">Annuler</button></div></div></div>'+
     '<label class="dg-cs-wide">N° de sinistre (ou de contrat)<input name="numeroContrat" autocomplete="off"></label>'+
    '</div></fieldset>'+
    '<fieldset><legend>Rendez-vous</legend><div class="dg-cs-grid">'+
@@ -499,8 +512,7 @@ function skeleton(panel){
    '<fieldset><legend>Sinistre et assureur (pour la cession de créance)</legend><div class="dg-cs-grid">'+
     '<label>Date du sinistre<input name="dateSinistre" type="date"></label><label>Franchise (€)<input name="franchise" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></label>'+
     '<label>N° VIN (châssis)<input name="vin" autocomplete="off"></label><label>Année du véhicule<input name="anneeVehicule" inputmode="numeric" maxlength="4" autocomplete="off"></label>'+
-    '<label class="dg-cs-wide">Adresse de l’assureur<input name="assureurAdresse" autocomplete="off"></label>'+
-    '<label>Téléphone de l’assureur<input name="assureurTel" type="tel" autocomplete="off"></label><label>E-mail de l’assureur<input name="assureurEmail" type="email" autocomplete="off"></label>'+
+    '<input type="hidden" name="assureurAdresse"><input type="hidden" name="assureurTel"><input type="hidden" name="assureurEmail">'+
    '</div></fieldset>'+
    '<p class="dg-cs-err" id="dgCsFormErr" role="alert"></p>'+
    '<div class="dg-cs-actions"><button class="btn" type="submit" id="dgCsSave">Enregistrer</button><button class="btn alt" type="button" id="dgCsBack">← Retour à la liste</button><span class="dg-cs-spacer"></span><button class="btn danger" type="button" id="dgCsDel">Supprimer</button></div>'+
@@ -573,20 +585,32 @@ function fillAssurSelect(value){
  const v=value!==undefined?value:sel.value;
  const opts=assureurs.map(a=>'<option value="'+esc(a.nom)+'">'+esc(a.nom)+(a.email?"":" (e-mail à compléter)")+'</option>');
  const known=assureurs.some(a=>normA(a.nom)===normA(v));
- sel.innerHTML='<option value="">— Choisir l’assurance —</option>'+opts.join("")+(v&&!known?'<option value="'+esc(v)+'">'+esc(v)+' (hors liste)</option>':'')+'<option value="__autre">➕ Autre assurance…</option>';
+ sel.innerHTML='<option value="">— Choisir l’assurance —</option>'+opts.join("")+(v&&!known?'<option value="'+esc(v)+'">'+esc(v)+' (à enregistrer)</option>':'')+'<option value="__autre">➕ Nouvelle assurance…</option>';
  const match=assureurs.find(a=>normA(a.nom)===normA(v));
  sel.value=match?match.nom:(v||"");
 }
-function applyAssur(force){
- const f=$("dgCsForm").elements;const a=assureurs.find(x=>normA(x.nom)===normA(f.assurance.value));if(!a)return;
- for(const [k,s] of [["assureurEmail","email"],["assureurAdresse","adresse"],["assureurTel","telephone"]])if(a[s]&&(force||!f[k].value))f[k].value=a[s];
+/* Les coordonnées de l'assureur viennent de la liste « Assurances » du centre (jamais saisies dans le dossier). */
+function applyAssur(){
+ const f=$("dgCsForm").elements,card=$("dgCsAssurCard");
+ const name=f.assurance.value==="__autre"?"":f.assurance.value;
+ const a=assureurs.find(x=>normA(x.nom)===normA(name));
+ if(a){f.assureurEmail.value=a.email||"";f.assureurAdresse.value=a.adresse||"";f.assureurTel.value=a.telephone||"";}
+ if(!card)return;
+ if(!name){card.innerHTML='<span class="dg-cs-muted">Choisissez l’assurance du client dans le menu. Si elle n’y est pas, choisissez « ➕ Nouvelle assurance… » pour l’enregistrer avec ses coordonnées.</span>';return;}
+ if(!a){card.innerHTML='<span class="dg-cs-wait">⚠ « '+esc(name)+' » n’est pas encore dans votre liste.</span><span class="dg-cs-muted">Enregistrez-la avec son e-mail sinistres et son adresse : choisissez « ➕ Nouvelle assurance… » dans le menu.</span>'+(f.assureurEmail.value?'<span class="dg-cs-muted">Coordonnées enregistrées sur ce dossier : '+esc([f.assureurAdresse.value,f.assureurTel.value,f.assureurEmail.value].filter(Boolean).join(" · "))+'</span>':'');return;}
+ card.innerHTML='<b>'+esc(a.nom)+'</b><span class="dg-cs-muted">'+(a.adresse?esc(a.adresse):"Adresse non renseignée")+'</span><span class="dg-cs-muted">'+(a.telephone?"Tél. "+esc(a.telephone)+" · ":"")+(a.email?esc(a.email):'<span class="dg-cs-wait">E-mail sinistres à compléter dans « Assurances »</span>')+'</span>';
+}
+function openQuickAssur(prefill){
+ const q=$("dgCsAssurQuick");q.hidden=false;$("dgCsQErr").textContent="";
+ $("dgCsQNom").value=prefill||"";$("dgCsQEmail").value="";$("dgCsQAdresse").value="";$("dgCsQTel").value="";
+ (prefill?$("dgCsQEmail"):$("dgCsQNom")).focus();
 }
 function renderAssur(){
  const n=assureurs.length,sans=assureurs.filter(a=>!a.email).length;
  $("dgCsAssurCount").textContent=n+" assurance"+(n>1?"s":"")+(sans?" · "+sans+" sans e-mail":"");
  $("dgCsAssurList").innerHTML=n?assureurs.map(a=>'<div class="dg-cs-file-row"><div><b>'+esc(a.nom)+'</b><br><small>'+(a.email?esc(a.email):'<span class="dg-cs-wait">E-mail à compléter</span>')+(a.telephone?" · "+esc(a.telephone):"")+(a.adresse?"<br>"+esc(a.adresse):"")+'</small></div><div class="dg-cs-actions"><button type="button" class="btn alt" data-aedit="'+esc(a.id)+'">✏️ Modifier</button><button type="button" class="btn danger" data-adel="'+esc(a.id)+'" aria-label="Supprimer '+esc(a.nom)+'">🗑</button></div></div>').join(""):'<p class="dg-cs-muted">Aucune assurance enregistrée.</p>';
 }
-async function loadAssur(){try{const out=await api("GET","?assureurs=1");assureurs=out.assureurs||[];renderAssur();if(current)fillAssurSelect();}catch(e){}}
+async function loadAssur(){try{const out=await api("GET","?assureurs=1");assureurs=out.assureurs||[];renderAssur();if(current){fillAssurSelect();applyAssur();}}catch(e){}}
 function aReset(){const f=$("dgCsAssurForm");f.reset();f.elements.id.value="";$("dgCsAssurSave").textContent="Ajouter l’assurance";$("dgCsAssurCancel").hidden=true;$("dgCsAssurErr").textContent="";}
 
 /* ---------- société ---------- */
@@ -639,8 +663,8 @@ function fillForm(d){
  const f=$("dgCsForm");f.reset();
  for(const k of FIELDS){const el=f.elements[k];if(el&&k!=="assurance")el.value=d[k]??"";}
  fillAssurSelect(d.assurance||"");
- $("dgCsAssurAutre").hidden=true;
- applyAssur(false);
+ $("dgCsAssurQuick").hidden=true;
+ applyAssur();
 }
 function openFiche(data,{isNew=false,dealId="",dealNumber=null}={}){
  current=isNew?{isNew:true,dealId,dealNumber,dossier:data}:{dossier:data};
@@ -702,12 +726,25 @@ function wire(){
  $("dgCsList").addEventListener("click",e=>{const r=e.target.closest("[data-cs-open]");if(r)void openDossier(r.dataset.csOpen);});
  $("dgCsList").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const r=e.target.closest("[data-cs-open]");if(r)void openDossier(r.dataset.csOpen);});
  const sel=$("dgCsAssurSel");
+ let lastAssur="";
+ sel.addEventListener("focus",()=>{if(sel.value!=="__autre")lastAssur=sel.value;});
  sel.addEventListener("change",()=>{
-  const autre=$("dgCsAssurAutre");
-  if(sel.value==="__autre"){autre.hidden=false;autre.value="";autre.focus();return;}
-  autre.hidden=true;applyAssur(true);
+  if(sel.value==="__autre"){const known=assureurs.some(a=>normA(a.nom)===normA(lastAssur));openQuickAssur(known?"":lastAssur);sel.value=lastAssur;applyAssur();return;}
+  $("dgCsAssurQuick").hidden=true;lastAssur=sel.value;applyAssur();
  });
- $("dgCsAssurAutre").addEventListener("change",e=>{const v=e.target.value.trim();if(!v)return;fillAssurSelect(v);e.target.hidden=true;applyAssur(true);toast("Assurance ajoutée à ce dossier. Pensez à l’ajouter avec son e-mail dans « Assurances ».");});
+ $("dgCsQCancel").onclick=()=>{$("dgCsAssurQuick").hidden=true;};
+ $("dgCsQSave").onclick=async()=>{
+  const err=$("dgCsQErr");err.textContent="";
+  const data={nom:$("dgCsQNom").value.trim(),email:$("dgCsQEmail").value.trim().toLowerCase(),adresse:$("dgCsQAdresse").value.trim(),telephone:$("dgCsQTel").value.trim()};
+  if(!data.nom){err.textContent=ERRORS.nom_assurance_requis;$("dgCsQNom").focus();return;}
+  if(!MAIL_RE.test(data.email)){err.textContent="Indiquez l’e-mail sinistres de l’assurance (ex. sinistres@assurance.fr).";$("dgCsQEmail").focus();return;}
+  const existing=assureurs.find(a=>normA(a.nom)===normA(data.nom));
+  if(existing)data.id=existing.id;
+  const b=$("dgCsQSave");b.disabled=true;
+  try{const out=await api("POST","",{action:"saveAssureur",assureur:data});assureurs=out.assureurs||[];renderAssur();fillAssurSelect(data.nom);lastAssur=data.nom;$("dgCsAssurQuick").hidden=true;applyAssur();toast("✓ Assurance enregistrée et sélectionnée");}
+  catch(e2){err.textContent="Enregistrement impossible : "+errText(e2);}
+  finally{b.disabled=false;}
+ };
  $("dgCsForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const err=$("dgCsFormErr");err.textContent="";
@@ -765,7 +802,7 @@ function wire(){
   if(!current?.dossier?.id||needCentre())return;
   const snap=Object.assign({},current.dossier,snapshot());
   if(!current.dossier.signatureClient){toast("Faites d’abord signer le client : la cession de créance doit être signée avant l’envoi.");return;}
-  if(!MAIL_RE.test(String(snap.assureurEmail||"").trim())){toast("E-mail de l’assurance manquant : choisissez l’assurance dans la liste ou complétez son e-mail.");$("dgCsForm").elements.assureurEmail.focus();return;}
+  if(!MAIL_RE.test(String(snap.assureurEmail||"").trim())){toast("E-mail sinistres de l’assurance manquant : choisissez l’assurance dans le menu, ou enregistrez-la avec son e-mail (« ➕ Nouvelle assurance… »).");$("dgCsAssurSel").focus();return;}
   const missing=DOC_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>l).concat(CENTRE_DOC_TYPES.filter(([t])=>!centreDocs.some(d=>d.type===t)).map(([,l])=>l+" (Ma société)"));
   const btn=$("dgCsSend");btn.disabled=true;const old=btn.textContent;
   try{
