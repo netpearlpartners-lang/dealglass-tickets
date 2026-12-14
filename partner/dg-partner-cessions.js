@@ -867,6 +867,9 @@ async function start(){
 function enable(){
  if(!allowed())return;
  window.dgCessionsEnabled=true;
+ /* Annonce « Nouveau » à l'accueil pendant 30 jours (date à mettre à jour lors de l'ouverture à tous les centres). */
+ const ann=document.getElementById("dgCessionAnnouncement");
+ if(ann&&Date.now()<Date.parse("2026-12-13T00:00:00")+30*864e5)ann.hidden=false;
  const nav=document.querySelector('[data-partner-view="cessions"]');if(nav)nav.hidden=false;
 }
 enable();
