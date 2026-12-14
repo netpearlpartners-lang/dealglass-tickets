@@ -243,3 +243,18 @@ test("point d'entrée : photosForDeal", async () => {
   assert.equal(res.status, 200, JSON.stringify(out));
   assert.equal(out.dossier.dealId, DEAL_PAID);
 });
+
+test("mode test lié au compte du centre : activé, conservé par « Ma société », désactivable, cloisonné", async () => {
+  const { svc } = setup();
+  assert.deepEqual(await svc.access(P1), { testAccess: false });
+  await svc.setTestAccess(P1, true);
+  assert.deepEqual(await svc.access(P1), { testAccess: true });
+  assert.deepEqual(await svc.access(P2), { testAccess: false }, "un autre centre n'est pas concerné");
+  await svc.saveCentre(P1, { enseigne: "RAPID", societe: "RAPID SAS", adresse: "1 rue A", cp: "93420", ville: "Villepinte", tel: "06", email: "a@b.fr", siren: "123456789" });
+  assert.deepEqual(await svc.access(P1), { testAccess: true }, "enregistrer « Ma société » ne retire pas le mode test");
+  assert.equal((await svc.centre(P1)).centre.societe, "RAPID SAS");
+  await svc.setTestAccess(P1, false);
+  assert.deepEqual(await svc.access(P1), { testAccess: false });
+  await svc.setTestAccess(P2, false);
+  assert.deepEqual(await svc.access(P2), { testAccess: false });
+});

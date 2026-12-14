@@ -29,7 +29,8 @@ function allowed(){
   const q=new URLSearchParams(window.location.search).get("cessions");
   if(q==="test")window.localStorage.setItem("dg_cessions_test","1");
   if(q==="off")window.localStorage.removeItem("dg_cessions_test");
-  return window.localStorage.getItem("dg_cessions_test")==="1";
+  const v=window.localStorage.getItem("dg_cessions_test");
+  return v==="1"||v==="compte";
  }catch{return false;}
 }
 async function api(method,query="",body){
@@ -1111,10 +1112,29 @@ function enable(){
 }
 enable();
 window.addEventListener("dg-partner-view-changed",e=>{if(e?.detail?.view==="cessions")void start();});
+/* Mode test suivi par le compte : activé sur un appareil (?cessions=test), il est retenu pour le centre et s'affiche sur tous
+   ses appareils (ordinateur, téléphone, appli installée) ; ?cessions=off le retire partout. */
+let accessChecked=false;
+async function syncAccount(){
+ if(accessChecked||ENABLED)return;accessChecked=true;
+ let q="";try{q=new URLSearchParams(window.location.search).get("cessions")||"";}catch{}
+ try{
+  if(q==="off"){await api("POST","",{action:"testAccess",on:false});return;}
+  let local="";try{local=window.localStorage.getItem("dg_cessions_test")||"";}catch{}
+  if(local==="1"){await api("POST","",{action:"testAccess",on:true});return;}
+  const out=await api("GET","?access=1");
+  if(out.testAccess!==true){if(local==="compte"){try{window.localStorage.removeItem("dg_cessions_test");}catch{}}return;}
+  if(local!=="compte"){
+   try{window.localStorage.setItem("dg_cessions_test","compte");}catch{}
+   enable();
+   if(document.querySelector('[data-partner-view="cessions"].active,[data-partner-view="cessions"][aria-current]')||new URLSearchParams(location.search).get("vue")==="cessions")void start();
+  }
+ }catch(e){accessChecked=false;}
+}
 subscribeMember(state=>{
  if(state.loading)return;
  active=state.loggedIn===true;
- if(active&&new URLSearchParams(location.search).get("vue")==="cessions")void start();
+ if(active){void syncAccount();if(new URLSearchParams(location.search).get("vue")==="cessions")void start();}
 });
 const initial=getMemberState();
-if(!initial.loading&&initial.loggedIn){active=true;if(new URLSearchParams(location.search).get("vue")==="cessions")void start();}
+if(!initial.loading&&initial.loggedIn){active=true;void syncAccount();if(new URLSearchParams(location.search).get("vue")==="cessions")void start();}

@@ -5,6 +5,7 @@
    GET  /api/cessions?doc=…&part=n             un morceau d'une pièce justificative
    GET  /api/cessions?centre=1                 informations société du centre (cessionnaire)
    GET  /api/cessions?assureurs=1              assurances du centre (nom + e-mail sinistres)
+   GET  /api/cessions?access=1                 mode test de la rubrique pour ce centre (lié au compte)
    POST /api/cessions { action, … }            save | remove | sign | sent | upload | removeDoc | photosForDeal |
                                                saveCentre | saveAssureur | removeAssureur */
 import { loadConfig } from "../lib/config.js";
@@ -54,6 +55,7 @@ export function createCessionsHandler(deps = {}) {
         const user = await identify(req, wix, config);
         const p = new URL(req.url).searchParams;
         if (p.get("centre") === "1") return json({ ok: true, ...(await svc.centre(user)) }, 200, origin);
+        if (p.get("access") === "1") return json({ ok: true, ...(await svc.access(user)) }, 200, origin);
         if (p.get("assureurs") === "1") return json({ ok: true, assureurs: await svc.assureurs(user) }, 200, origin);
         if (p.get("fromDeal")) return json({ ok: true, ...(await svc.fromDeal(user, p.get("fromDeal"))) }, 200, origin);
         if (p.get("doc")) return json({ ok: true, ...(await svc.docPart(user, p.get("doc"), p.get("part") || 0)) }, 200, origin);
@@ -79,6 +81,7 @@ export function createCessionsHandler(deps = {}) {
           case "upload": return ok(await svc.uploadPart(user, b));
           case "removeDoc": return ok(await svc.removeDoc(user, b.docId));
           case "photosForDeal": return ok(await svc.forDeal(user, b.dealId));
+          case "testAccess": return ok(await svc.setTestAccess(user, b.on === true));
           case "saveCentre": return ok(await svc.saveCentre(user, b.centre || {}));
           case "saveAssureur": return ok({ assureurs: await svc.saveAssureur(user, b.assureur || {}) });
           case "removeAssureur": return ok({ assureurs: await svc.removeAssureur(user, b.id) });
