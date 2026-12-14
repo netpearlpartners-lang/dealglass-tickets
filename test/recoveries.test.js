@@ -146,3 +146,23 @@ test("recrédit depuis un ticket : DEAL annulé, le score est pénalisé ou non 
   wix.tables.get(DEALS).push({ id: "3bdd9526-131f-41dc-b26c-01fdfe582772", dealNumber: 20099, status: "paid", assignedPartnerKey: KEY, auditJson: "" });
   await assert.rejects(() => svc.decide(ADMIN, { dealId: "3bdd9526-131f-41dc-b26c-01fdfe582772", partnerKey: KEY, reasonCode: "doublon", impact: false, recoveryRef: "rc-cccccccc" }), e => e.code === "recuperation_non_faite", "le DEAL doit d'abord être annulé");
 });
+
+test("échecs imputables aux centres : refus comptés, pénalités admin, négligence, annulation pénalisée ; pas les refus excusés ni hors zone", async () => {
+  const { wix, svc } = setup();
+  const t = wix.tables.get(DEALS);
+  t.push(
+    { id: "f-1", dealNumber: 20101, status: "paid", auditJson: JSON.stringify([{ type: "partner_rejection", partnerKey: "A", afterAcceptance: true, inZone: true, at: "2026-12-01" }, { type: "partner_rejection", partnerKey: "A", afterAcceptance: true, inZone: true, at: "2026-12-02" }]) },
+    { id: "f-2", dealNumber: 20102, status: "paid", auditJson: JSON.stringify([{ type: "partner_rejection", partnerKey: "B", afterAcceptance: true, inZone: false }, { type: "partner_rejection", partnerKey: "C", reason: "unavailable", inZone: true }, { type: "partner_rejection_excused", partnerKey: "D", afterAcceptance: true, inZone: true }]) },
+    { id: "f-3", dealNumber: 20103, status: "realized", auditJson: JSON.stringify([{ type: "admin_recovery_center_negligence_no_refund", previousPartnerKey: "E", previousPartnerLabel: "SMART" }]) },
+    { id: "f-4", dealNumber: 20104, status: "cancelled", performancePenalty: true, assignedPartnerKey: "F", auditJson: "" },
+    { id: "f-5", dealNumber: 20105, status: "cancelled", performancePenalty: false, assignedPartnerKey: "G", auditJson: "pas du json" }
+  );
+  await assert.rejects(() => svc.failures({ role: "partner" }), e => e.code === "reserve_equipe");
+  const f = await svc.failures(ADMIN);
+  const keys = f.map(x => x.dealNumber + ":" + x.partnerKey + ":" + x.kind).sort();
+  assert.ok(keys.includes("20101:A:refus_apres_acceptation"));
+  assert.equal(keys.filter(k => k.startsWith("20101:A")).length, 1, "un échec par DEAL et par centre");
+  assert.ok(keys.includes("20103:E:negligence"));
+  assert.ok(keys.includes("20104:F:annulation_imputable"));
+  assert.ok(!keys.some(k => /:B:|:C:|:D:|:G:/.test(k)));
+});
