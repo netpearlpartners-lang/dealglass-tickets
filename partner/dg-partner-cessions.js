@@ -533,18 +533,24 @@ button.dg-demo-opt{cursor:pointer}
 #partnerCessionsPanel .dg-cs-thumb-img img{width:100%;height:100%;object-fit:cover;display:block}
 .dg-cs-viewer img{display:block;max-width:100%;max-height:70vh;margin:0 auto 12px;border-radius:10px}
 .dg-demo-stages{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.dg-demo-stages span{font-size:13px;background:rgba(22,163,74,.14);border:1px solid #16a34a;border-radius:999px;padding:4px 10px}.dg-demo-stages b{color:#86efac}
+#partnerCessionsPanel .dg-cs-photo-cta{background:#16a34a!important;color:#fff!important}
+#partnerCessionsPanel .dg-cs-photo-new{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:rgba(22,163,74,.12);border:1px solid #16a34a;font-size:13px}
+#partnerCessionsPanel .dg-cs-photo-new[hidden]{display:none}
+#partnerCessionsPanel .dg-cs-row-photo{min-height:32px;padding:4px 10px;font-size:12px;margin-left:6px}
 `;
 function skeleton(panel){
  const st=document.createElement("style");st.id="dgCsStyle";st.textContent=STYLE;document.head.appendChild(st);
  panel.innerHTML=
   '<div class="dg-cs-head"><div><div class="eyebrow">DOSSIERS SINISTRE</div><h2>📝 Cessions de créance</h2><p class="dg-cs-muted">Faites signer la cession de créance à votre client, générez le dossier complet et envoyez-le à son assurance. Ouvrez un DEAL payé et touchez « 📝 Cession de créance », ou créez un dossier pour l’un de vos clients.</p></div>'+
-  '<div class="dg-cs-head-actions"><button type="button" class="btn" id="dgCsNew">+ Nouveau dossier</button><button type="button" class="btn alt" id="dgCsDemo">▶ Voir la démo</button><button type="button" class="btn alt" id="dgCsGoAssur">🛡️ Assurances</button><button type="button" class="btn alt" id="dgCsGoSoc">🏢 Ma société</button></div></div>'+
+  '<div class="dg-cs-head-actions"><button type="button" class="btn dg-cs-photo-cta" id="dgCsPhotoNewBtn">📸 Photos d’intervention</button><button type="button" class="btn" id="dgCsNew">+ Nouveau dossier</button><button type="button" class="btn alt" id="dgCsDemo">▶ Voir la démo</button><button type="button" class="btn alt" id="dgCsGoAssur">🛡️ Assurances</button><button type="button" class="btn alt" id="dgCsGoSoc">🏢 Ma société</button></div></div>'+
   '<div id="dgCsSocAlert" class="dg-cs-alert" hidden></div>'+
   '<p class="dg-cs-err" id="dgCsMsg" role="status"></p>'+
   /* liste */
   '<div class="dg-cs-tab" id="dgCsTabList"><input id="dgCsSearch" type="search" placeholder="Rechercher : nom, immatriculation, assurance…" aria-label="Rechercher un dossier"><div id="dgCsList"><p class="dg-cs-muted">Chargement…</p></div></div>'+
   /* fiche */
-  '<div class="dg-cs-tab" id="dgCsTabFiche" hidden><p class="dg-cs-muted" id="dgCsFicheMeta"></p><form id="dgCsForm" novalidate>'+
+  '<div class="dg-cs-tab" id="dgCsTabFiche" hidden><p class="dg-cs-muted" id="dgCsFicheMeta"></p>'+
+  '<div class="dg-cs-photos" id="dgCsPhotosBox"><h4>📸 Photos de l’intervention : avant, pendant, après</h4><p class="dg-cs-muted">Prenez-les directement avec l’appli pendant l’intervention (bouton « 📷 Prendre une photo ») : elles sont gardées dans ce dossier et jointes automatiquement au dossier PDF envoyé à l’assurance. Rien à chercher dans la galerie.</p><p class=\"dg-cs-photo-new\" id=\"dgCsPhotoNew\" hidden>👉 Nouveau client : indiquez d’abord son <b>nom</b> et son <b>téléphone</b> dans la fiche ci-dessous ; elle est enregistrée automatiquement à la première photo.</p><div id="dgCsPhotos"></div></div>'+
+  '<form id="dgCsForm" novalidate>'+
    '<fieldset><legend>Client</legend><div class="dg-cs-grid">'+
     '<label>Prénom<input name="prenom" autocomplete="off"></label><label>Nom *<input name="nom" autocomplete="off"></label>'+
     '<label>Téléphone *<input name="telephone" type="tel" inputmode="tel" autocomplete="off"></label><label>E-mail<input name="email" type="email" autocomplete="off"></label>'+
@@ -580,7 +586,6 @@ function skeleton(panel){
    '<div id="dgCsDossierBody" hidden><p id="dgCsSigStatus"></p>'+
    '<div class="dg-cs-actions"><button type="button" class="btn" id="dgCsSign">✍️ Faire signer le client</button><button type="button" class="btn alt" id="dgCsPdf">📄 Télécharger le dossier PDF</button><button type="button" class="btn" id="dgCsSend">📧 Envoyer à l’assurance</button></div>'+
    '<p id="dgCsSendStatus"></p>'+
-   '<div class="dg-cs-photos" id="dgCsPhotosBox"><h4>📸 Photos de l’intervention : avant, pendant, après</h4><p class="dg-cs-muted">Prenez-les directement avec l’appli pendant l’intervention (bouton « 📷 Prendre une photo ») : elles sont gardées dans ce dossier et jointes automatiquement au dossier PDF envoyé à l’assurance. Rien à chercher dans la galerie.</p><div id="dgCsPhotos"></div></div>'+
    '<p class="dg-cs-muted">Pièces à joindre (photo ou PDF) : carte grise, attestation d’assurance, contrôle technique, facture et bon de livraison du pare-brise. Elles sont ajoutées à la fin du dossier PDF envoyé à l’assurance.</p>'+
    '<div id="dgCsDocs"></div></div></div></div>'+
   /* assurances */
@@ -630,7 +635,7 @@ function renderList(){
  if(!list.length){box.innerHTML='<p class="dg-cs-muted">'+(dossiers.length?"Aucun dossier ne correspond.":"Aucun dossier pour l’instant.")+'</p>';return;}
  box.innerHTML=list.map(d=>'<div class="dg-cs-row" role="button" tabindex="0" data-cs-open="'+esc(d.id)+'"><div><b>'+esc([d.prenom,d.nom].filter(Boolean).join(" ")||"Client sans nom")+'</b><br><small>'+esc([d.immatriculation,d.vehicule,d.assurance].filter(Boolean).join(" · ")||"—")+(d.dealNumber?" · DEAL "+esc(d.dealNumber):"")+'</small></div><div>'+
   (d.signatureDate?'<span class="dg-cs-pill ok">✓ Signé</span>':'<span class="dg-cs-pill wait">À signer</span>')+
-  (d.envoiAssuranceDate?'<span class="dg-cs-pill ok">📧 Envoyé</span>':'')+'</div></div>').join("");
+  (d.envoiAssuranceDate?'<span class="dg-cs-pill ok">📧 Envoyé</span>':'')+'<button type="button" class="btn alt dg-cs-row-photo" data-cs-photos="'+esc(d.id)+'" aria-label="Photos de l’intervention">📸 Photos</button></div></div>').join("");
 }
 async function loadList(){
  try{const out=await api("GET","");dossiers=out.dossiers||[];renderList();}
@@ -732,7 +737,7 @@ function openFiche(data,{isNew=false,dealId="",dealNumber=null}={}){
  const d=data;
  $("dgCsFicheMeta").textContent=isNew?(dealNumber?"Nouveau dossier pré-rempli depuis le DEAL "+dealNumber+" : vérifiez et complétez, puis enregistrez.":"Nouveau dossier client."):((d.dealNumber?"DEAL "+d.dealNumber+" · ":"")+"Dossier créé le "+(d.createdAt?new Date(d.createdAt).toLocaleDateString("fr-FR"):"—"));
  $("dgCsDel").hidden=isNew;$("dgCsDelConfirm").hidden=true;$("dgCsFormErr").textContent="";
- $("dgCsDossierNew").hidden=!isNew;$("dgCsDossierBody").hidden=isNew;
+ $("dgCsDossierNew").hidden=!isNew;$("dgCsDossierBody").hidden=isNew;$("dgCsPhotoNew").hidden=!isNew;renderPhotos();
  if(!isNew){
   $("dgCsSigStatus").innerHTML=d.signatureClient?'<span class="dg-cs-ok">✓ Signé le '+esc(new Date(d.signatureDate).toLocaleDateString("fr-FR")+" à "+new Date(d.signatureDate).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}))+'</span>':'<span class="dg-cs-wait">⏳ Pas encore signé par le client</span>';
   $("dgCsSign").textContent=d.signatureClient?"✍️ Refaire signer le client":"✍️ Faire signer le client";
@@ -793,6 +798,17 @@ async function photosForDeal(dealId){
  }catch(e){$("dgCsMsg").textContent=errText(e);}
 }
 let pendingPhotos=null;
+function scrollPhotos(){setTimeout(()=>$("dgCsPhotosBox")?.scrollIntoView({behavior:"smooth",block:"start"}),120);}
+/* Nouveau dossier : la fiche est enregistrée automatiquement avant la première photo (nom et téléphone requis). */
+async function ensureSaved(){
+ if(current?.dossier?.id&&!current.isNew)return current.dossier.id;
+ const data=snapshot(),f=$("dgCsForm").elements;
+ if(!data.nom&&!data.prenom){toast("Indiquez d’abord le nom du client dans la fiche, puis reprenez la photo.");f.nom.focus();return null;}
+ if(!data.telephone){toast("Indiquez d’abord le téléphone du client dans la fiche, puis reprenez la photo.");f.telephone.focus();return null;}
+ const out=await api("POST","",{action:"save",dossier:{...data,dealId:current?.dealId||undefined}});
+ openFiche(out.dossier);docs=out.documents||[];renderDocs();void loadList();
+ return out.dossier.id;
+}
 window.addEventListener("dg-cession-photos-from-deal",e=>{const id=e?.detail?.dealId;if(id)void photosForDeal(String(id));});
 async function reloadCurrent(){
  if(!current?.dossier?.id)return;
@@ -823,7 +839,8 @@ function wire(){
  document.querySelectorAll("#partnerCessionsPanel [data-cs-back]").forEach(b=>b.onclick=()=>{showTab("list");void loadList();});
  $("dgCsBack").onclick=()=>{showTab("list");void loadList();};
  $("dgCsSearch").addEventListener("input",renderList);
- $("dgCsList").addEventListener("click",e=>{const r=e.target.closest("[data-cs-open]");if(r)void openDossier(r.dataset.csOpen);});
+ $("dgCsList").addEventListener("click",e=>{const ph=e.target.closest("[data-cs-photos]");if(ph){e.stopPropagation();void openDossier(ph.dataset.csPhotos).then(scrollPhotos);return;}const r=e.target.closest("[data-cs-open]");if(r)void openDossier(r.dataset.csOpen);});
+ $("dgCsPhotoNewBtn").onclick=()=>{openFiche({},{isNew:true});scrollPhotos();toast("Nouveau client : indiquez son nom et son téléphone, puis prenez les photos.");};
  $("dgCsList").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const r=e.target.closest("[data-cs-open]");if(r)void openDossier(r.dataset.csOpen);});
  const sel=$("dgCsAssurSel");
  let lastAssur="";
@@ -882,14 +899,19 @@ function wire(){
   }
  });
  $("dgCsPhotos").addEventListener("change",async e=>{
-  const input=e.target.closest("input[data-photo]");if(!input||!input.files.length||!current?.dossier?.id)return;
-  const type=input.dataset.photo,stage=(PHOTO_TYPES.find(([t])=>t===type)||[,""])[1],label=input.closest(".dg-cs-add"),files=[...input.files];
+  const input=e.target.closest("input[data-photo]");if(!input||!input.files.length||!current)return;
+  const type=input.dataset.photo,stage=(PHOTO_TYPES.find(([t])=>t===type)||[,""])[1],files=[...input.files];
+  let label=input.closest(".dg-cs-add");
   label.classList.add("busy");let done=0;
   try{
+   const wasNew=!current?.dossier?.id||current.isNew;
+   const dossierId=await ensureSaved();
+   if(!dossierId){label.classList.remove("busy");input.value="";return;}
+   if(wasNew){label=document.querySelector('#dgCsPhotos input[data-photo="'+type+'"]')?.closest(".dg-cs-add")||label;label.classList.add("busy");toast("✓ Fiche client enregistrée");}
    for(const file of files){
     const n=new Date(),stamp=n.toLocaleDateString("fr-FR").split("/").join("-")+" "+n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}).replace(":","h");
     label.firstChild.textContent="⏳ Envoi "+(files.length>1?(done+1)+"/"+files.length+" ":"")+"… ";
-    await uploadDoc(current.dossier.id,type,file,null,{photo:true,max:1600,quality:0.72,name:stage.split(" ")[0]+" "+stamp+".jpg"});done++;
+    await uploadDoc(dossierId,type,file,null,{photo:true,max:1600,quality:0.72,name:stage.split(" ")[0]+" "+stamp+".jpg"});done++;
    }
    await reloadCurrent();toast("✓ "+(done>1?done+" photos ajoutées":"Photo ajoutée")+" : "+stage.toLowerCase());
   }catch(err){toast((done?done+" photo(s) ajoutée(s). ":"")+(err?.message&&!ERRORS[err.message]?err.message:errText(err)));try{await reloadCurrent();}catch{renderDocs();}}
