@@ -213,3 +213,33 @@ test("société : Kbis et RC Pro, un seul par type, remplacement, cloisonnement"
   await svc.removeDoc(P1, "rcpro-aaaaaaaa");
   assert.deepEqual((await svc.centre(P1)).docsMissing, ["rc_pro"]);
 });
+
+test("photos de l'intervention depuis le DEAL : dossier créé une fois, plusieurs photos par étape, limites", async () => {
+  const { svc } = setup();
+  const a = await svc.forDeal(P1, DEAL_PAID);
+  assert.equal(a.dossier.dealId, DEAL_PAID);
+  assert.equal(a.dossier.dealNumber, 20206);
+  assert.equal(a.dossier.nom, "Durand", "fiche pré-remplie depuis le DEAL");
+  const b = await svc.forDeal(P1, DEAL_PAID);
+  assert.equal(b.dossier.id, a.dossier.id, "un seul dossier par DEAL");
+  assert.deepEqual(await svc.fromDeal(P1, DEAL_PAID), { existingId: a.dossier.id }, "la cession reprend le même dossier");
+  await assert.rejects(() => svc.forDeal(P1, DEAL_UNPAID), e => e.code === "deal_non_paye");
+  await assert.rejects(() => svc.forDeal(P2, DEAL_PAID), e => e.code === "deal_introuvable");
+  const up = (n, type = "photo_avant", extra = {}) => svc.uploadPart(P1, { dossierId: a.dossier.id, docId: "photo-" + String(n).padStart(8, "0"), type, mime: "image/jpeg", name: "p.jpg", total: 1, part: 0, data: "QUJD", ...extra });
+  await up(1); await up(2); await up(3, "photo_pendant"); await up(4, "photo_apres");
+  const docs = (await svc.get(P1, a.dossier.id)).documents;
+  assert.equal(docs.filter(d => d.type === "photo_avant").length, 2, "plusieurs photos pour la même étape");
+  assert.equal(docs.length, 4);
+  await assert.rejects(() => up(5, "photo_avant", { mime: "application/pdf" }), e => e.code === "format_non_accepte");
+  for (let i = 10; i < 23; i++) await up(i);
+  await assert.rejects(() => up(99), e => e.code === "trop_de_photos");
+});
+
+test("point d'entrée : photosForDeal", async () => {
+  const { wix } = setup();
+  const handler = createCessionsHandler({ config: loadConfig({}), wix });
+  const res = await handler.POST(new Request("https://x/api/cessions", { method: "POST", headers: { origin: ORIGIN, authorization: "Bearer tok-p", "x-dg-space": "partner", "content-type": "application/json" }, body: JSON.stringify({ action: "photosForDeal", dealId: DEAL_PAID }) }));
+  const out = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(out));
+  assert.equal(out.dossier.dealId, DEAL_PAID);
+});

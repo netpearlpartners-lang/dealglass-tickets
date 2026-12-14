@@ -11,9 +11,11 @@ const ENABLED=false;
 const CHUNK=250000;
 const DOC_TYPES=[["carte_grise","Carte grise"],["attestation","Attestation d’assurance"],["controle_technique","Contrôle technique"],["facture","Facture"],["bon_livraison","Bon de livraison du pare-brise"]];
 const CENTRE_DOC_TYPES=[["kbis","Extrait Kbis"],["rc_pro","Attestation RC professionnelle"]];
+const PHOTO_TYPES=[["photo_avant","Avant l’intervention"],["photo_pendant","Pendant l’intervention"],["photo_apres","Après l’intervention"]];
+const photoCache=new Map();
 const FIELDS=["prenom","nom","telephone","email","adresse","complementAdresse","codePostal","ville","immatriculation","vehicule","vitrage","assurance","numeroContrat","rdvDate","rdvHeure","lieuIntervention","dateSinistre","franchise","vin","anneeVehicule","assureurAdresse","assureurTel","assureurEmail","notes"];
 const MAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const ERRORS={connexion_requise:"Connexion expirée. Reconnectez-vous.",membre_inconnu:"Connexion expirée. Reconnectez-vous.",partenaire_non_reconnu:"Votre compte n’est pas encore relié à un centre actif. Contactez DEALGLASS.",nom_requis:"Indiquez au moins le nom du client.",telephone_requis:"Indiquez le numéro de téléphone du client.",dossier_introuvable:"Ce dossier n’existe plus.",dossier_existe_deja:"Un dossier existe déjà pour ce DEAL.",deal_non_paye:"Le DEAL doit être payé pour créer la cession de créance.",deal_introuvable:"DEAL introuvable.",lu_et_approuve_requis:"Le client doit cocher « J’ai lu et j’approuve ».",signature_invalide:"Signature illisible : recommencez.",signature_requise:"Faites d’abord signer le client.",email_assurance_invalide:"Adresse e-mail de l’assurance invalide.",nom_assurance_requis:"Indiquez le nom de l’assurance.",assurance_existe_deja:"Cette assurance existe déjà dans la liste : utilisez « Modifier ».",societe_incomplete:"Indiquez l’enseigne et la raison sociale.",siren_invalide:"Le SIREN doit compter 9 chiffres (ou 14 pour un SIRET).",email_invalide:"Adresse e-mail invalide.",logo_invalide:"Logo : choisissez une image PNG ou JPEG.",logo_trop_lourd:"Logo trop lourd : choisissez une image plus petite.",format_non_accepte:"Format non accepté : photo (JPG, PNG…) ou PDF uniquement.",piece_introuvable:"Document introuvable.",requete_trop_grande:"Envoi trop lourd.",erreur_interne:"Service momentanément indisponible. Réessayez dans un instant."};
+const ERRORS={trop_de_photos:"15 photos maximum par étape : supprimez-en une pour en ajouter une autre.",connexion_requise:"Connexion expirée. Reconnectez-vous.",membre_inconnu:"Connexion expirée. Reconnectez-vous.",partenaire_non_reconnu:"Votre compte n’est pas encore relié à un centre actif. Contactez DEALGLASS.",nom_requis:"Indiquez au moins le nom du client.",telephone_requis:"Indiquez le numéro de téléphone du client.",dossier_introuvable:"Ce dossier n’existe plus.",dossier_existe_deja:"Un dossier existe déjà pour ce DEAL.",deal_non_paye:"Le DEAL doit être payé pour créer la cession de créance.",deal_introuvable:"DEAL introuvable.",lu_et_approuve_requis:"Le client doit cocher « J’ai lu et j’approuve ».",signature_invalide:"Signature illisible : recommencez.",signature_requise:"Faites d’abord signer le client.",email_assurance_invalide:"Adresse e-mail de l’assurance invalide.",nom_assurance_requis:"Indiquez le nom de l’assurance.",assurance_existe_deja:"Cette assurance existe déjà dans la liste : utilisez « Modifier ».",societe_incomplete:"Indiquez l’enseigne et la raison sociale.",siren_invalide:"Le SIREN doit compter 9 chiffres (ou 14 pour un SIRET).",email_invalide:"Adresse e-mail invalide.",logo_invalide:"Logo : choisissez une image PNG ou JPEG.",logo_trop_lourd:"Logo trop lourd : choisissez une image plus petite.",format_non_accepte:"Format non accepté : photo (JPG, PNG…) ou PDF uniquement.",piece_introuvable:"Document introuvable.",requete_trop_grande:"Envoi trop lourd.",erreur_interne:"Service momentanément indisponible. Réessayez dans un instant."};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur=n=>(Math.round((+n||0)*100)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
@@ -70,18 +72,20 @@ async function compressImage(file,max=1800,quality=0.78){
   return c.toDataURL("image/jpeg",quality).split(",")[1];
  }finally{URL.revokeObjectURL(url);}
 }
-async function uploadDoc(dossierId,type,file,onProgress){
+async function uploadDoc(dossierId,type,file,onProgress,opts={}){
  let mime=file.type||"",b64;
- if(/^image\//.test(mime)){b64=await compressImage(file);mime="image/jpeg";}
+ if(/^image\//.test(mime)||(opts.photo&&!mime)){b64=await compressImage(file,opts.max||1800,opts.quality||0.78);mime="image/jpeg";}
+ else if(opts.photo)throw Error("Choisissez une photo (image).");
  else if(mime==="application/pdf"||/\.pdf$/i.test(file.name)){
   if(file.size>12*1024*1024)throw Error("Fichier PDF trop lourd (12 Mo maximum).");
   b64=bufToB64(await file.arrayBuffer());mime="application/pdf";
  }else throw Error(ERRORS.format_non_accepte);
- const docId=uid(),total=Math.ceil(b64.length/CHUNK),name=file.name||(type+".jpg");
+ const docId=uid(),total=Math.ceil(b64.length/CHUNK),name=opts.name||file.name||(type+".jpg");
  for(let part=0;part<total;part++){
   await api("POST","",{action:"upload",dossierId,docId,type,name,mime,size:Math.round(b64.length*0.75),part,total,data:b64.slice(part*CHUNK,(part+1)*CHUNK)});
   onProgress&&onProgress((part+1)/total);
  }
+ if(opts.photo)photoCache.set(docId,"data:image/jpeg;base64,"+b64);
  return docId;
 }
 async function getDocData(doc){
@@ -310,6 +314,10 @@ async function buildDossierPdf(data,attachments){
    }else plan.push({html:annexPage(label,a.name,"data:"+a.mime+";base64,"+a.base64)});
   }
  }
+ for(const [type,label] of PHOTO_TYPES){
+  const list=attachments.filter(a=>a.type===type&&a.mime!=="application/pdf");
+  list.forEach((a,k)=>plan.push({html:annexPage("Photos de l’intervention – "+label,"Photo "+(k+1)+" sur "+list.length+" · "+a.name.replace(/\.jpe?g$/i,""),"data:"+a.mime+";base64,"+a.base64)}));
+ }
  for(const [type,label] of CENTRE_DOC_TYPES){
   const list=attachments.filter(a=>a.type===type);
   if(!list.length){plan.push({html:annexPage(label,"Document non fourni.",null)});continue;}
@@ -368,6 +376,8 @@ function mailTexts(d){
  const pieces=["l’acte de cession de créance signé","la déclaration de sinistre","l’ordre de réparation","la notification de cession","la convention"];
  const labels={carte_grise:"la carte grise",attestation:"l’attestation d’assurance",controle_technique:"la copie du contrôle technique",facture:"la facture",bon_livraison:"le bon de livraison du pare-brise"};
  for(const [t] of DOC_TYPES)if(docs.some(x=>x.type===t))pieces.push(labels[t]);
+ const stages=[["photo_avant","avant"],["photo_pendant","pendant"],["photo_apres","après"]].filter(([t])=>docs.some(x=>x.type===t)).map(([,l])=>l);
+ if(stages.length)pieces.push("les photos de l’intervention ("+(stages.length>1?stages.slice(0,-1).join(", ")+" et "+stages[stages.length-1]:stages[0])+")");
  if(centreDocs.some(x=>x.type==="kbis"))pieces.push("l’extrait Kbis de notre société");
  if(centreDocs.some(x=>x.type==="rc_pro"))pieces.push("notre attestation d’assurance responsabilité civile professionnelle");
  const body="Madame, Monsieur,\n\nVeuillez trouver ci-joint le dossier de cession de créance relatif au sinistre bris de glace de votre assuré(e) "+nom+
@@ -428,6 +438,7 @@ const STYLE=`
 #partnerCessionsPanel .dg-cs-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
 #partnerCessionsPanel .dg-cs-head-actions,#partnerCessionsPanel .dg-cs-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #partnerCessionsPanel .dg-cs-tab[hidden]{display:none!important}
+#partnerCessionsPanel input[type=file][hidden]{display:none!important}
 #partnerCessionsPanel fieldset{border:1px solid #3c3352;border-radius:14px;margin:14px 0;padding:12px 14px}
 #partnerCessionsPanel legend{font-weight:800;padding:0 6px}
 #partnerCessionsPanel .dg-cs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px}
@@ -504,6 +515,23 @@ button.dg-demo-opt{cursor:pointer}
 .dg-demo-ok[hidden]{display:none}
 .dg-demo-hint{font-size:13px;color:#b9a7d6!important;margin:6px 0 10px}
 @media (prefers-reduced-motion:reduce){.dg-demo-target{animation:none}}
+#partnerCessionsPanel .dg-cs-photos{border:1px solid #3c3352;border-radius:14px;padding:12px 14px;margin:14px 0;background:rgba(22,163,74,.06)}
+#partnerCessionsPanel .dg-cs-photos h4{margin:0 0 6px;font-size:15px}
+#partnerCessionsPanel #dgCsPhotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+#partnerCessionsPanel .dg-cs-stage{background:#1b1625;border:1px solid #3c3352;border-radius:12px;padding:10px}
+#partnerCessionsPanel .dg-cs-stage-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+#partnerCessionsPanel .dg-cs-stage-head small{color:#b9a7d6}
+#partnerCessionsPanel .dg-cs-stage-btns{display:flex;gap:6px;flex-wrap:wrap}
+#partnerCessionsPanel .dg-cs-stage-btns .btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:44px;height:auto;margin:0;padding:8px 12px;font-size:14px;line-height:1.2}
+#partnerCessionsPanel .dg-cs-thumb .btn{align-self:flex-start;width:auto}
+#partnerCessionsPanel .dg-cs-cam{background:#16a34a!important;color:#fff!important;border:0!important}
+#partnerCessionsPanel .dg-cs-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:10px}
+#partnerCessionsPanel .dg-cs-thumb{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#c9b6e6}
+#partnerCessionsPanel .dg-cs-thumb .btn{min-height:30px;padding:4px 8px;font-size:12px}
+#partnerCessionsPanel .dg-cs-thumb-img{display:block;width:100%;aspect-ratio:1;border:1px solid #5b4a7d;border-radius:8px;overflow:hidden;padding:0;background:#120e1a;color:#f7efff;font:inherit;font-size:12px;cursor:pointer}
+#partnerCessionsPanel .dg-cs-thumb-img img{width:100%;height:100%;object-fit:cover;display:block}
+.dg-cs-viewer img{display:block;max-width:100%;max-height:70vh;margin:0 auto 12px;border-radius:10px}
+.dg-demo-stages{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.dg-demo-stages span{font-size:13px;background:rgba(22,163,74,.14);border:1px solid #16a34a;border-radius:999px;padding:4px 10px}.dg-demo-stages b{color:#86efac}
 `;
 function skeleton(panel){
  const st=document.createElement("style");st.id="dgCsStyle";st.textContent=STYLE;document.head.appendChild(st);
@@ -551,6 +579,7 @@ function skeleton(panel){
    '<div id="dgCsDossierBody" hidden><p id="dgCsSigStatus"></p>'+
    '<div class="dg-cs-actions"><button type="button" class="btn" id="dgCsSign">✍️ Faire signer le client</button><button type="button" class="btn alt" id="dgCsPdf">📄 Télécharger le dossier PDF</button><button type="button" class="btn" id="dgCsSend">📧 Envoyer à l’assurance</button></div>'+
    '<p id="dgCsSendStatus"></p>'+
+   '<div class="dg-cs-photos" id="dgCsPhotosBox"><h4>📸 Photos de l’intervention : avant, pendant, après</h4><p class="dg-cs-muted">Prenez-les directement avec l’appli pendant l’intervention (bouton « 📷 Prendre une photo ») : elles sont gardées dans ce dossier et jointes automatiquement au dossier PDF envoyé à l’assurance. Rien à chercher dans la galerie.</p><div id="dgCsPhotos"></div></div>'+
    '<p class="dg-cs-muted">Pièces à joindre (photo ou PDF) : carte grise, attestation d’assurance, contrôle technique, facture et bon de livraison du pare-brise. Elles sont ajoutées à la fin du dossier PDF envoyé à l’assurance.</p>'+
    '<div id="dgCsDocs"></div></div></div></div>'+
   /* assurances */
@@ -723,7 +752,47 @@ function renderDocs(){
    (list.length?list.map(d=>'<div class="dg-cs-file-row"><span>'+(d.mime==="application/pdf"?"📄":"🖼️")+" "+esc(d.name)+' <small>'+Math.max(1,Math.round((d.size||0)/1024))+' Ko</small></span><span class="dg-cs-actions"><button type="button" class="btn alt" data-dl="'+esc(d.docId)+'">⬇ Télécharger</button><button type="button" class="btn danger" data-rm="'+esc(d.docId)+'" aria-label="Supprimer">🗑</button></span></div>').join(""):'<p class="dg-cs-muted">Non fourni</p>')+
    '</div>';
  }).join("");
+ renderPhotos();
 }
+function renderPhotos(){
+ const box=$("dgCsPhotos");if(!box)return;
+ box.innerHTML=PHOTO_TYPES.map(([type,label])=>{
+  const list=docs.filter(d=>d.type===type).slice().sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
+  return '<div class="dg-cs-stage"><div class="dg-cs-stage-head"><b>'+(list.length?"✅ ":"⬜ ")+esc(label)+'</b><small>'+list.length+' photo'+(list.length>1?'s':'')+'</small></div>'+
+   '<div class="dg-cs-stage-btns"><label class="btn dg-cs-add dg-cs-cam">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" data-photo="'+type+'" hidden></label>'+
+   '<label class="btn alt dg-cs-add">🖼️ Galerie<input type="file" accept="image/*" multiple data-photo="'+type+'" hidden></label></div>'+
+   (list.length?'<div class="dg-cs-thumbs">'+list.map((d,k)=>{const src=photoCache.get(d.docId);
+    return '<div class="dg-cs-thumb">'+(src?'<button type="button" class="dg-cs-thumb-img" data-view="'+esc(d.docId)+'" aria-label="Agrandir la photo '+(k+1)+'"><img src="'+src+'" alt=""></button>':'<button type="button" class="dg-cs-thumb-img dg-cs-thumb-load" data-view="'+esc(d.docId)+'">👁 Voir</button>')+
+     '<span>Photo '+(k+1)+(d.createdAt?' · '+esc(new Date(d.createdAt).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})):'')+'</span><button type="button" class="btn danger" data-rm="'+esc(d.docId)+'" aria-label="Supprimer la photo '+(k+1)+'">🗑</button></div>';}).join('')+'</div>':'<p class="dg-cs-muted">Aucune photo</p>')+
+   '</div>';
+ }).join("");
+ const todo=docs.filter(d=>PHOTO_TYPES.some(([t])=>t===d.type)&&!photoCache.has(d.docId)&&!photoBusy.has(d.docId));
+ if(todo.length)(async()=>{let got=0;for(const d of todo){photoBusy.add(d.docId);try{await photoSrc(d.docId);got++;}catch{}}if(got&&$("dgCsPhotos")?.isConnected)renderPhotos();})();
+}
+const photoBusy=new Set();
+function viewPhoto(src,title){
+ const ov=document.createElement("div");ov.className="dg-cs-ov";
+ ov.innerHTML='<div class="dg-cs-box dg-cs-viewer" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><img src="'+src+'" alt="'+esc(title)+'"><div class="dg-cs-actions"><b>'+esc(title)+'</b><span class="dg-cs-spacer"></span><button type="button" class="btn">Fermer</button></div></div>';
+ ov.addEventListener("click",e=>{if(e.target===ov||e.target.closest("button"))ov.remove();});
+ document.body.appendChild(ov);
+}
+async function photoSrc(docId){
+ if(photoCache.has(docId))return photoCache.get(docId);
+ const d=docs.find(x=>x.docId===docId);if(!d)return "";
+ const f=await getDocData(d);const src="data:"+f.mime+";base64,"+f.base64;photoCache.set(docId,src);return src;
+}
+async function photosForDeal(dealId){
+ document.querySelector('[data-partner-view="cessions"]')?.click();
+ if(!started){pendingPhotos=dealId;return;}
+ $("dgCsMsg").textContent="Ouverture des photos de l’intervention…";
+ try{
+  const out=await api("POST","",{action:"photosForDeal",dealId});
+  openFiche(out.dossier);docs=out.documents||[];renderDocs();void loadList();
+  setTimeout(()=>$("dgCsPhotosBox")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
+ }catch(e){$("dgCsMsg").textContent=errText(e);}
+}
+let pendingPhotos=null;
+window.addEventListener("dg-cession-photos-from-deal",e=>{const id=e?.detail?.dealId;if(id)void photosForDeal(String(id));});
 async function reloadCurrent(){
  if(!current?.dossier?.id)return;
  const out=await api("GET","?id="+encodeURIComponent(current.dossier.id));
@@ -811,6 +880,28 @@ function wire(){
    rm.disabled=true;try{await api("POST","",{action:"removeDoc",docId:rm.dataset.rm});docs=docs.filter(d=>d.docId!==rm.dataset.rm);renderDocs();toast("Document supprimé");}catch(err){rm.disabled=false;toast("Suppression impossible.");}
   }
  });
+ $("dgCsPhotos").addEventListener("change",async e=>{
+  const input=e.target.closest("input[data-photo]");if(!input||!input.files.length||!current?.dossier?.id)return;
+  const type=input.dataset.photo,stage=(PHOTO_TYPES.find(([t])=>t===type)||[,""])[1],label=input.closest(".dg-cs-add"),files=[...input.files];
+  label.classList.add("busy");let done=0;
+  try{
+   for(const file of files){
+    const n=new Date(),stamp=n.toLocaleDateString("fr-FR").split("/").join("-")+" "+n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}).replace(":","h");
+    label.firstChild.textContent="⏳ Envoi "+(files.length>1?(done+1)+"/"+files.length+" ":"")+"… ";
+    await uploadDoc(current.dossier.id,type,file,null,{photo:true,max:1600,quality:0.72,name:stage.split(" ")[0]+" "+stamp+".jpg"});done++;
+   }
+   await reloadCurrent();toast("✓ "+(done>1?done+" photos ajoutées":"Photo ajoutée")+" : "+stage.toLowerCase());
+  }catch(err){toast((done?done+" photo(s) ajoutée(s). ":"")+(err?.message&&!ERRORS[err.message]?err.message:errText(err)));try{await reloadCurrent();}catch{renderDocs();}}
+ });
+ $("dgCsPhotos").addEventListener("click",async e=>{
+  const v=e.target.closest("[data-view]"),rm=e.target.closest("[data-rm]");
+  if(v){const d=docs.find(x=>x.docId===v.dataset.view);const had=photoCache.has(v.dataset.view);v.disabled=true;
+   try{const src=await photoSrc(v.dataset.view);if(had)viewPhoto(src,(PHOTO_TYPES.find(([t])=>t===d?.type)||[,""])[1]+" · "+(d?.name||""));else renderPhotos();}catch(err){toast("Affichage impossible.");v.disabled=false;}return;}
+  if(rm){
+   if(rm.dataset.confirm!=="1"){rm.dataset.confirm="1";rm.textContent="Confirmer ?";setTimeout(()=>{if(rm.isConnected){rm.dataset.confirm="";rm.textContent="🗑";}},4000);return;}
+   rm.disabled=true;try{await api("POST","",{action:"removeDoc",docId:rm.dataset.rm});photoCache.delete(rm.dataset.rm);docs=docs.filter(d=>d.docId!==rm.dataset.rm);renderDocs();toast("Photo supprimée");}catch(err){rm.disabled=false;toast("Suppression impossible.");}
+  }
+ });
  $("dgCsSign").onclick=()=>{
   if(!current?.dossier?.id||needCentre())return;
   const snap=snapshot();
@@ -833,7 +924,7 @@ function wire(){
   const snap=Object.assign({},current.dossier,snapshot());
   if(!current.dossier.signatureClient){toast("Faites d’abord signer le client : la cession de créance doit être signée avant l’envoi.");return;}
   if(!MAIL_RE.test(String(snap.assureurEmail||"").trim())){toast("E-mail sinistres de l’assurance manquant : choisissez l’assurance dans le menu, ou enregistrez-la avec son e-mail (« ➕ Nouvelle assurance… »).");$("dgCsAssurSel").focus();return;}
-  const missing=DOC_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>l).concat(CENTRE_DOC_TYPES.filter(([t])=>!centreDocs.some(d=>d.type===t)).map(([,l])=>l+" (Ma société)"));
+  const missing=DOC_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>l).concat(PHOTO_TYPES.filter(([t])=>!docs.some(d=>d.type===t)).map(([,l])=>"Photos "+l.charAt(0).toLowerCase()+l.slice(1))).concat(CENTRE_DOC_TYPES.filter(([t])=>!centreDocs.some(d=>d.type===t)).map(([,l])=>l+" (Ma société)"));
   const btn=$("dgCsSend");btn.disabled=true;const old=btn.textContent;
   try{
    const {blob,nom}=await buildFile(btn);
@@ -942,9 +1033,9 @@ const DEMO=[
   p:"Le client signe sur votre téléphone ou votre tablette : la cession de créance, la déclaration de sinistre et l’ordre de réparation sont signés en une fois. <b>Essayez : signez dans le cadre.</b>",
   s:'<canvas class="dg-demo-pad" id="dgDemoPad" aria-label="Zone de signature de démonstration"></canvas><div class="dg-demo-act">'+tgt("Valider la signature")+'</div>',
   ok:"✓ Signature enregistrée, avec la date et l’heure."},
- {t:"Photos des documents et envoi",
-  p:"Prenez en photo la carte grise, l’attestation d’assurance et la facture. Le <b>dossier PDF complet</b> est créé automatiquement, puis vous l’envoyez à l’assurance depuis votre messagerie ou votre téléphone.",
-  s:'<ul class="dg-demo-docs"><li>✓ Carte grise</li><li>✓ Attestation d’assurance</li><li>✓ Facture</li><li>✓ Kbis et RC Pro (ajoutés automatiquement)</li></ul><div class="dg-demo-act">'+tgt("📧 Envoyer à l’assurance")+'</div>',
+ {t:"Photos, documents et envoi",
+  p:"Pendant l’intervention, prenez les <b>photos avant, pendant et après</b> directement avec l’appli (bouton <b>📸 Photos avant / pendant / après</b> du DEAL) : elles sont gardées dans le dossier, plus besoin de les chercher dans la galerie. Ajoutez la carte grise, l’attestation d’assurance et la facture : le <b>dossier PDF complet</b> est créé automatiquement, puis vous l’envoyez à l’assurance.",
+  s:'<div class="dg-demo-stages"><span>📷 Avant <b>✓ 2</b></span><span>📷 Pendant <b>✓ 1</b></span><span>📷 Après <b>✓ 2</b></span></div><ul class="dg-demo-docs"><li>✓ Photos avant, pendant et après l’intervention</li><li>✓ Carte grise</li><li>✓ Attestation d’assurance</li><li>✓ Facture</li><li>✓ Kbis et RC Pro (ajoutés automatiquement)</li></ul><div class="dg-demo-act">'+tgt("📧 Envoyer à l’assurance")+'</div>',
   ok:"✓ Dossier envoyé à l’assurance : elle règle directement votre société."}
 ];
 function openDemo(){
@@ -958,7 +1049,7 @@ function openDemo(){
  const dots=()=>DEMO.map((_,k)=>'<span class="dg-demo-dot'+(k<i?' done':k===i?' on':'')+'">'+(k<i?'✓':k+1)+'</span>').join('<span class="dg-demo-line"></span>');
  const finish=()=>{
   ov.innerHTML='<div class="dg-cs-box dg-demo" role="dialog" aria-modal="true" aria-labelledby="dgDemoT"><div class="dg-demo-steps">'+dots()+'</div>'+
-   '<h2 id="dgDemoT">🎉 C’est tout !</h2><p>Votre société une seule fois, puis pour chaque client : <b>le DEAL, l’assurance, la signature, les photos, l’envoi.</b> Le dossier complet est prêt en quelques minutes.</p>'+
+   '<h2 id="dgDemoT">🎉 C’est tout !</h2><p>Votre société une seule fois, puis pour chaque client : <b>le DEAL, l’assurance, la signature, les photos avant / pendant / après, les documents, l’envoi.</b> Le dossier complet est prêt en quelques minutes.</p>'+
    '<div class="dg-cs-actions"><button type="button" class="btn" id="dgDemoStart">Créer mon premier dossier</button><button type="button" class="btn alt" id="dgDemoAgain">↺ Revoir la démo</button><span class="dg-cs-spacer"></span><button type="button" class="btn alt" id="dgDemoClose">Fermer</button></div></div>';
   ov.querySelector("#dgDemoClose").onclick=close;
   ov.querySelector("#dgDemoAgain").onclick=()=>{i=0;show();};
@@ -1006,7 +1097,8 @@ async function start(){
  try{await loadCentre();}catch(e){$("dgCsMsg").textContent=errText(e);}
  await Promise.all([loadAssur(),loadList()]);
  fillAssurSelect("");
- if(pendingDeal){const id=pendingDeal;pendingDeal=null;pendingDemo=false;void fromDeal(id);}
+ if(pendingPhotos){const id=pendingPhotos;pendingPhotos=null;pendingDemo=false;void photosForDeal(id);}
+ else if(pendingDeal){const id=pendingDeal;pendingDeal=null;pendingDemo=false;void fromDeal(id);}
  else if(pendingDemo||!demoSeen()){pendingDemo=false;openDemo();}
 }
 function enable(){

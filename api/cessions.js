@@ -5,7 +5,7 @@
    GET  /api/cessions?doc=…&part=n             un morceau d'une pièce justificative
    GET  /api/cessions?centre=1                 informations société du centre (cessionnaire)
    GET  /api/cessions?assureurs=1              assurances du centre (nom + e-mail sinistres)
-   POST /api/cessions { action, … }            save | remove | sign | sent | upload | removeDoc |
+   POST /api/cessions { action, … }            save | remove | sign | sent | upload | removeDoc | photosForDeal |
                                                saveCentre | saveAssureur | removeAssureur */
 import { loadConfig } from "../lib/config.js";
 import { createWix } from "../lib/wix.js";
@@ -78,6 +78,7 @@ export function createCessionsHandler(deps = {}) {
           case "sent": return ok(await svc.markSent(user, b.id, b.email));
           case "upload": return ok(await svc.uploadPart(user, b));
           case "removeDoc": return ok(await svc.removeDoc(user, b.docId));
+          case "photosForDeal": return ok(await svc.forDeal(user, b.dealId));
           case "saveCentre": return ok(await svc.saveCentre(user, b.centre || {}));
           case "saveAssureur": return ok({ assureurs: await svc.saveAssureur(user, b.assureur || {}) });
           case "removeAssureur": return ok({ assureurs: await svc.removeAssureur(user, b.id) });
