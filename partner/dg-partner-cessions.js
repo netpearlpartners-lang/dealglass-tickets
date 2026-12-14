@@ -475,12 +475,41 @@ const STYLE=`
 .dg-cs-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2100;background:#1b1625;color:#fff;border:1px solid #8162b2;border-radius:12px;padding:10px 16px;font-weight:700;box-shadow:0 10px 30px #0008}
 .dg-cs-toast[hidden]{display:none}
 @media (max-width:560px){.dg-cs-pad{height:220px}.dg-cs-box{padding:14px}}
+.dg-demo{width:min(640px,100%)}
+.dg-demo p{line-height:1.5;color:#e9ddf8}
+.dg-demo-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.dg-demo-badge{font-size:11px;font-weight:800;letter-spacing:.04em;color:#bbf7d0;background:rgba(22,163,74,.18);border:1px solid #16a34a;border-radius:999px;padding:4px 10px}
+.dg-demo-x{background:none;border:0;color:#c9b6e6;font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}
+.dg-demo-steps{display:flex;align-items:center;margin:4px 0 14px}
+.dg-demo-dot{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;background:#1b1625;border:1px solid #5b4a7d;color:#c9b6e6}
+.dg-demo-dot.on{background:#7750f1;border-color:#a78bfa;color:#fff}
+.dg-demo-dot.done{background:#16a34a;border-color:#16a34a;color:#fff}
+.dg-demo-line{flex:1;height:2px;background:#3c3352;margin:0 4px}
+.dg-demo-screen{background:#1b1625;border:1px solid #3c3352;border-radius:14px;padding:14px;margin:12px 0 8px}
+.dg-demo-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}.dg-demo-kv span{color:#b9a7d6}
+.dg-demo-act{margin-top:14px}
+.dg-demo-deal{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;line-height:1.5}
+.dg-demo-pill{font-size:12px;font-weight:800;color:#bbf7d0;background:rgba(22,163,74,.18);border:1px solid #16a34a;border-radius:999px;padding:3px 10px}
+.dg-demo-label{font-size:12px;font-weight:700;color:#d9c9ed;margin-bottom:6px}
+.dg-demo-menu{border:1px solid #5b4a7d;border-radius:10px;overflow:hidden}
+.dg-demo-opt{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid #2e2640;background:#1b1625;color:#f7efff;font:inherit;font-size:14px}
+.dg-demo-opt:last-child{border-bottom:0}.dg-demo-new{color:#c4b5fd}
+button.dg-demo-opt{cursor:pointer}
+.dg-demo-pad{display:block;width:100%;height:150px;background:#fff;border-radius:10px;touch-action:none;cursor:crosshair}
+.dg-demo-docs{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.dg-demo-target{position:relative;background:#16a34a!important;color:#fff!important;animation:dgDemoPulse 1.4s ease-in-out infinite}
+.dg-demo-done{background:#14532d!important;color:#dcfce7!important;animation:none}
+@keyframes dgDemoPulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.7)}50%{box-shadow:0 0 0 10px rgba(22,163,74,0)}}
+.dg-demo-ok{margin:12px 0 0;color:#86efac;font-weight:700}
+.dg-demo-ok[hidden]{display:none}
+.dg-demo-hint{font-size:13px;color:#b9a7d6!important;margin:6px 0 10px}
+@media (prefers-reduced-motion:reduce){.dg-demo-target{animation:none}}
 `;
 function skeleton(panel){
  const st=document.createElement("style");st.id="dgCsStyle";st.textContent=STYLE;document.head.appendChild(st);
  panel.innerHTML=
   '<div class="dg-cs-head"><div><div class="eyebrow">DOSSIERS SINISTRE</div><h2>📝 Cessions de créance</h2><p class="dg-cs-muted">Faites signer la cession de créance à votre client, générez le dossier complet et envoyez-le à son assurance. Ouvrez un DEAL payé et touchez « 📝 Cession de créance », ou créez un dossier pour l’un de vos clients.</p></div>'+
-  '<div class="dg-cs-head-actions"><button type="button" class="btn" id="dgCsNew">+ Nouveau dossier</button><button type="button" class="btn alt" id="dgCsGoAssur">🛡️ Assurances</button><button type="button" class="btn alt" id="dgCsGoSoc">🏢 Ma société</button></div></div>'+
+  '<div class="dg-cs-head-actions"><button type="button" class="btn" id="dgCsNew">+ Nouveau dossier</button><button type="button" class="btn alt" id="dgCsDemo">▶ Voir la démo</button><button type="button" class="btn alt" id="dgCsGoAssur">🛡️ Assurances</button><button type="button" class="btn alt" id="dgCsGoSoc">🏢 Ma société</button></div></div>'+
   '<div id="dgCsSocAlert" class="dg-cs-alert" hidden></div>'+
   '<p class="dg-cs-err" id="dgCsMsg" role="status"></p>'+
   /* liste */
@@ -720,6 +749,7 @@ function wire(){
  $("dgCsNew").onclick=()=>openFiche({},{isNew:true});
  $("dgCsGoAssur").onclick=()=>{aReset();renderAssur();showTab("assur");};
  $("dgCsGoSoc").onclick=openSoc;
+ $("dgCsDemo").onclick=openDemo;
  document.querySelectorAll("#partnerCessionsPanel [data-cs-back]").forEach(b=>b.onclick=()=>{showTab("list");void loadList();});
  $("dgCsBack").onclick=()=>{showTab("list");void loadList();};
  $("dgCsSearch").addEventListener("input",renderList);
@@ -889,6 +919,83 @@ async function fromDeal(dealId){
 }
 window.addEventListener("dg-cession-from-deal",e=>{const id=e?.detail?.dealId;if(id)void fromDeal(String(id));});
 
+/* ---------- démo guidée (5 étapes, aucune donnée enregistrée) ---------- */
+const DEMO_KEY="dg_cessions_demo_vu";
+let pendingDemo=false;
+const demoSeen=()=>{try{return window.localStorage.getItem(DEMO_KEY)==="1";}catch{return true;}};
+const demoMark=()=>{try{window.localStorage.setItem(DEMO_KEY,"1");}catch{}};
+const tgt=(label,extra="")=>'<button type="button" class="btn dg-demo-target" data-demo-go '+extra+'>'+label+'</button>';
+const DEMO=[
+ {t:"Votre société, une seule fois",
+  p:"Dans <b>🏢 Ma société</b>, renseignez votre société, votre logo, votre <b>Kbis</b> et votre <b>RC Pro</b>. Ils figurent sur la cession de créance et sont joints automatiquement à chaque dossier.",
+  s:'<div class="dg-demo-kv"><span>Raison sociale</span><b>CENTRE EXEMPLE SAS</b><span>SIREN</span><b>123 456 789</b><span>Logo</span><b>✓ ajouté</b><span>Kbis</span><b>✓ ajouté</b><span>RC Pro</span><b>✓ ajoutée</b></div><div class="dg-demo-act">'+tgt("Enregistrer")+'</div>',
+  ok:"✓ Société enregistrée : vous n’aurez plus à le refaire."},
+ {t:"Ouvrez le dossier depuis le DEAL",
+  p:"Sur un DEAL payé, touchez <b>📝 Cession de créance</b> : la fiche client est déjà remplie (nom, véhicule, immatriculation). Vous pouvez aussi créer un dossier à la main avec <b>+ Nouveau dossier</b>.",
+  s:'<div class="dg-demo-deal"><div><b>DEAL 20 512</b> · M. EXEMPLE Jean<br><span class="dg-cs-muted">Pare-brise · Peugeot 308 · AB-123-CD</span></div><span class="dg-demo-pill">Payé</span></div><div class="dg-demo-act">'+tgt("📝 Cession de créance")+'</div>',
+  ok:"✓ Fiche client pré-remplie à partir du DEAL."},
+ {t:"Choisissez l’assurance dans le menu",
+  p:"Les assurances que vous avez enregistrées apparaissent dans le menu, avec leur adresse et leur e-mail sinistres. Une nouvelle ? Choisissez <b>➕ Nouvelle assurance…</b> : elle sera gardée pour vos prochains dossiers.",
+  s:'<div class="dg-demo-label">Assurance</div><div class="dg-demo-menu"><div class="dg-demo-opt">Mutuelle Horizon</div><button type="button" class="dg-demo-opt dg-demo-target" data-demo-go>Assurance Exemple</button><div class="dg-demo-opt">Assur’Plus</div><div class="dg-demo-opt dg-demo-new">➕ Nouvelle assurance…</div></div>',
+  ok:"✓ Assurance Exemple · 10 rue de l’Exemple, 75000 Paris · sinistres@exemple.fr"},
+ {t:"Faites signer le client au doigt",
+  p:"Le client signe sur votre téléphone ou votre tablette : la cession de créance, la déclaration de sinistre et l’ordre de réparation sont signés en une fois. <b>Essayez : signez dans le cadre.</b>",
+  s:'<canvas class="dg-demo-pad" id="dgDemoPad" aria-label="Zone de signature de démonstration"></canvas><div class="dg-demo-act">'+tgt("Valider la signature")+'</div>',
+  ok:"✓ Signature enregistrée, avec la date et l’heure."},
+ {t:"Photos des documents et envoi",
+  p:"Prenez en photo la carte grise, l’attestation d’assurance et la facture. Le <b>dossier PDF complet</b> est créé automatiquement, puis vous l’envoyez à l’assurance depuis votre messagerie ou votre téléphone.",
+  s:'<ul class="dg-demo-docs"><li>✓ Carte grise</li><li>✓ Attestation d’assurance</li><li>✓ Facture</li><li>✓ Kbis et RC Pro (ajoutés automatiquement)</li></ul><div class="dg-demo-act">'+tgt("📧 Envoyer à l’assurance")+'</div>',
+  ok:"✓ Dossier envoyé à l’assurance : elle règle directement votre société."}
+];
+function openDemo(){
+ demoMark();
+ document.getElementById("dgDemoOv")?.remove();
+ const ov=document.createElement("div");ov.className="dg-cs-ov";ov.id="dgDemoOv";
+ let i=0,busy=false;
+ const close=()=>{ov.remove();document.removeEventListener("keydown",onKey);};
+ const onKey=e=>{if(e.key==="Escape")close();};
+ document.addEventListener("keydown",onKey);
+ const dots=()=>DEMO.map((_,k)=>'<span class="dg-demo-dot'+(k<i?' done':k===i?' on':'')+'">'+(k<i?'✓':k+1)+'</span>').join('<span class="dg-demo-line"></span>');
+ const finish=()=>{
+  ov.innerHTML='<div class="dg-cs-box dg-demo" role="dialog" aria-modal="true" aria-labelledby="dgDemoT"><div class="dg-demo-steps">'+dots()+'</div>'+
+   '<h2 id="dgDemoT">🎉 C’est tout !</h2><p>Votre société une seule fois, puis pour chaque client : <b>le DEAL, l’assurance, la signature, les photos, l’envoi.</b> Le dossier complet est prêt en quelques minutes.</p>'+
+   '<div class="dg-cs-actions"><button type="button" class="btn" id="dgDemoStart">Créer mon premier dossier</button><button type="button" class="btn alt" id="dgDemoAgain">↺ Revoir la démo</button><span class="dg-cs-spacer"></span><button type="button" class="btn alt" id="dgDemoClose">Fermer</button></div></div>';
+  ov.querySelector("#dgDemoClose").onclick=close;
+  ov.querySelector("#dgDemoAgain").onclick=()=>{i=0;show();};
+  ov.querySelector("#dgDemoStart").onclick=()=>{close();if(started){if(!centreComplete)openSoc();else openFiche({},{isNew:true});}};
+ };
+ const show=()=>{
+  if(i>=DEMO.length){finish();return;}
+  const st=DEMO[i];busy=false;
+  ov.innerHTML='<div class="dg-cs-box dg-demo" role="dialog" aria-modal="true" aria-labelledby="dgDemoT">'+
+   '<div class="dg-demo-top"><span class="dg-demo-badge">DÉMO · rien n’est enregistré</span><button type="button" class="dg-demo-x" id="dgDemoSkip">Passer la démo ✕</button></div>'+
+   '<div class="dg-demo-steps">'+dots()+'</div>'+
+   '<h2 id="dgDemoT">Étape '+(i+1)+' sur '+DEMO.length+' · '+st.t+'</h2><p>'+st.p+'</p>'+
+   '<div class="dg-demo-screen">'+st.s+'<p class="dg-demo-ok" id="dgDemoOk" role="status" hidden></p></div>'+
+   '<p class="dg-demo-hint">👆 Cliquez sur le bouton vert pour continuer.</p>'+
+   '<div class="dg-cs-actions">'+(i?'<button type="button" class="btn alt" id="dgDemoPrev">← Précédent</button>':'')+'</div></div>';
+  ov.querySelector("#dgDemoSkip").onclick=close;
+  if(i)ov.querySelector("#dgDemoPrev").onclick=()=>{i--;show();};
+  const pad=ov.querySelector("#dgDemoPad");
+  if(pad){
+   const r=pad.getBoundingClientRect(),dpr=window.devicePixelRatio||1;pad.width=r.width*dpr;pad.height=r.height*dpr;
+   const c=pad.getContext("2d");c.scale(dpr,dpr);c.lineWidth=2.4;c.lineCap="round";c.strokeStyle="#1b1625";let down=false;
+   const pt=e=>{const b=pad.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top];};
+   pad.onpointerdown=e=>{down=true;pad.setPointerCapture(e.pointerId);const[x,y]=pt(e);c.beginPath();c.moveTo(x,y);};
+   pad.onpointermove=e=>{if(!down)return;const[x,y]=pt(e);c.lineTo(x,y);c.stroke();};
+   pad.onpointerup=pad.onpointercancel=()=>{down=false;};
+  }
+  ov.querySelectorAll("[data-demo-go]").forEach(b=>b.onclick=()=>{
+   if(busy)return;busy=true;b.classList.remove("dg-demo-target");b.classList.add("dg-demo-done");
+   const ok=ov.querySelector("#dgDemoOk");ok.textContent=st.ok;ok.hidden=false;
+   setTimeout(()=>{if(!ov.isConnected)return;i++;show();},1300);
+  });
+ };
+ document.body.appendChild(ov);show();
+}
+window.dgCessionsDemo=()=>{if(started)openDemo();else{pendingDemo=true;document.querySelector('[data-partner-view="cessions"]')?.click();}};
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-cs-demo]");if(!b)return;e.preventDefault();e.stopPropagation();window.dgCessionsDemo();},true);
+
 async function start(){
  if(started||!active)return;
  const panel=$("partnerCessionsPanel");
@@ -899,7 +1006,8 @@ async function start(){
  try{await loadCentre();}catch(e){$("dgCsMsg").textContent=errText(e);}
  await Promise.all([loadAssur(),loadList()]);
  fillAssurSelect("");
- if(pendingDeal){const id=pendingDeal;pendingDeal=null;void fromDeal(id);}
+ if(pendingDeal){const id=pendingDeal;pendingDeal=null;pendingDemo=false;void fromDeal(id);}
+ else if(pendingDemo||!demoSeen()){pendingDemo=false;openDemo();}
 }
 function enable(){
  if(!allowed())return;
