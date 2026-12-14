@@ -111,3 +111,24 @@ test("point d'entrée : origine, administrateur, action", async () => {
   assert.equal((await r.json()).decision.penaltyAdded, 1);
   assert.equal((await h.POST(req("POST", { action: "decide", ...base, reasonCode: "sans_reponse", impact: true }, "tok-o"))).status, 403);
 });
+
+test("réalisation retirée avant recrédit (prestation non réalisée), puis remise si l'annulation échoue", async () => {
+  const { wix, svc } = setup();
+  const ID = "3bdd9526-131f-41dc-b26c-01fdfe582770";
+  wix.tables.get(DEALS).push({ id: ID, dealNumber: 20021, status: "paid", walletPaymentStatus: "paid", realizedAt: "2026-11-26T15:00:00.000Z",
+    automaticRealization: true, autoRealizationDueAt: "2026-11-26T15:00:00.000Z", auditJson: "" });
+  await assert.rejects(() => svc.revokeRealization(OP, { dealId: ID, ref: "rev-aaaaaaaa", reason: "Prestation non réalisée" }), e => e.code === "reserve_administrateur");
+  await assert.rejects(() => svc.revokeRealization(ADMIN, { dealId: ID, ref: "rev-aaaaaaaa", reason: "court" }), e => e.code === "motif_a_preciser");
+  const r = await svc.revokeRealization(ADMIN, { dealId: ID, ref: "rev-aaaaaaaa", reason: "Prestation non réalisée (ticket T-0003)" });
+  assert.equal(r.revoked, true);
+  let d = await wix.get(DEALS, ID);
+  assert.deepEqual([d.realizedAt, d.automaticRealization, d.autoRealizationDueAt, d.status], [null, false, null, "paid"]);
+  const ev = parseAudit(d.auditJson).find(e => e.type === "admin_revoke_realization_for_recredit");
+  assert.equal(ev.previous.realizedAt, "2026-11-26T15:00:00.000Z");
+  assert.equal((await svc.revokeRealization(ADMIN, { dealId: ID, ref: "rev-aaaaaaaa", reason: "Prestation non réalisée" })).already, true);
+  await svc.restoreRealization(ADMIN, { dealId: ID, ref: "rev-aaaaaaaa" });
+  d = await wix.get(DEALS, ID);
+  assert.deepEqual([d.realizedAt, d.automaticRealization, d.status], ["2026-11-26T15:00:00.000Z", true, "paid"]);
+  await wix.patch(DEALS, ID, { status: "cancelled" });
+  await assert.rejects(() => svc.revokeRealization(ADMIN, { dealId: ID, ref: "rev-bbbbbbbb", reason: "Prestation non réalisée" }), e => e.code === "deal_deja_annule");
+});

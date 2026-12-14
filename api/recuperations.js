@@ -58,8 +58,10 @@ export function createRecoveriesHandler(deps = {}) {
         if (raw.length > MAX_BODY) throw new HttpError(413, "requete_trop_grande");
         let b = {};
         try { b = raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, "json_invalide"); }
-        if (b.action !== "decide") throw new HttpError(400, "action_inconnue");
-        return json({ ok: true, ...(await svc.decide(user, b)) }, 200, origin);
+        if (b.action === "decide") return json({ ok: true, ...(await svc.decide(user, b)) }, 200, origin);
+        if (b.action === "revoke_realization") return json({ ok: true, ...(await svc.revokeRealization(user, b)) }, 200, origin);
+        if (b.action === "restore_realization") return json({ ok: true, ...(await svc.restoreRealization(user, b)) }, 200, origin);
+        throw new HttpError(400, "action_inconnue");
       } catch (e) { return fail(e, origin); }
     }
   };
