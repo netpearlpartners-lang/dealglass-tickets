@@ -132,3 +132,17 @@ test("réalisation retirée avant recrédit (prestation non réalisée), puis re
   await wix.patch(DEALS, ID, { status: "cancelled" });
   await assert.rejects(() => svc.revokeRealization(ADMIN, { dealId: ID, ref: "rev-bbbbbbbb", reason: "Prestation non réalisée" }), e => e.code === "deal_deja_annule");
 });
+
+test("recrédit depuis un ticket : DEAL annulé, le score est pénalisé ou non selon le choix", async () => {
+  const { wix, svc } = setup();
+  const ID = "3bdd9526-131f-41dc-b26c-01fdfe582771";
+  wix.tables.get(DEALS).push({ id: ID, dealNumber: 20021, status: "cancelled", assignedPartnerKey: KEY, auditJson: "" });
+  const no = await svc.decide(ADMIN, { dealId: ID, partnerKey: KEY, reasonCode: "prestation_non_realisee_client", impact: false, recoveryRef: "rc-aaaaaaaa", wasAccepted: true });
+  assert.equal(no.decision.penaltyAdded, 0);
+  const yes = await svc.decide(ADMIN, { dealId: ID, partnerKey: KEY, reasonCode: "prestation_non_realisee_centre", impact: true, recoveryRef: "rc-bbbbbbbb", wasAccepted: true });
+  assert.equal(yes.decision.penaltyAdded, 1);
+  const rej = parseAudit((await wix.get(DEALS, ID)).auditJson).filter(e => e.type === "partner_rejection");
+  assert.deepEqual([rej.length, rej[0].afterAcceptance, rej[0].inZone, rej[0].dealNumber], [1, true, true, 20021]);
+  wix.tables.get(DEALS).push({ id: "3bdd9526-131f-41dc-b26c-01fdfe582772", dealNumber: 20099, status: "paid", assignedPartnerKey: KEY, auditJson: "" });
+  await assert.rejects(() => svc.decide(ADMIN, { dealId: "3bdd9526-131f-41dc-b26c-01fdfe582772", partnerKey: KEY, reasonCode: "doublon", impact: false, recoveryRef: "rc-cccccccc" }), e => e.code === "recuperation_non_faite", "le DEAL doit d'abord être annulé");
+});
