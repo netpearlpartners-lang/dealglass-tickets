@@ -276,3 +276,40 @@ test("catégories SAV et demande d'annulation acceptées", async () => {
   assert.equal(meta.body.categories.sav, "SAV");
   assert.equal(meta.body.categories.cancellation, "Demande d'annulation");
 });
+
+test("DEAL cité dans l'objet : relié à la création (numéro public ou interne), seulement parmi les DEAL du centre", async () => {
+  const { handler, wix } = setup();
+  wix.tables.get("DGDealDistribution").push(
+    { id: "deal-otto-13", dealNumber: 20013, assignedPartnerKey: "lyon" },
+    { id: "deal-otto-21", dealNumber: 20021, assignedPartnerKey: "lyon" },
+    { id: "deal-smart-29", dealNumber: 20029, assignedPartnerKey: "paris" });
+  const a = await call(handler, "POST", "/api/tickets", { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN, body: { category: "cancellation", subject: "Deal 20013", message: "Prestation non réalisée" } });
+  assert.equal(a.status, 201);
+  const ta = await wix.get("DGTickets", a.body.ticket.id);
+  assert.equal(ta.dealId, "deal-otto-13");
+  /* 20029 est la référence partenaire du DEAL interne 20021 ; le 20029 interne appartient à un autre centre. */
+  const b = await call(handler, "POST", "/api/tickets", { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN, body: { category: "cancellation", subject: "Deal 20029", message: "x x x" } });
+  assert.equal((await wix.get("DGTickets", b.body.ticket.id)).dealId, "deal-otto-21");
+  const c = await call(handler, "POST", "/api/tickets", { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN, body: { subject: "Deal 20031", message: "pas à moi" } });
+  assert.equal((await wix.get("DGTickets", c.body.ticket.id)).dealId, "");
+});
+
+test("ancien ticket sans DEAL : relié à l'ouverture par l'équipe ; liaison manuelle par l'équipe", async () => {
+  const { handler, wix } = setup();
+  wix.tables.get("DGDealDistribution").push({ id: "deal-otto-13", dealNumber: 20013, assignedPartnerKey: "lyon" });
+  await wix.insert("DGTickets", {}); wix.tables.get("DGTickets").length = 0;
+  wix.tables.get("DGTickets").push({ id: "old-ticket-1", number: 9, type: "partner", category: "cancellation", priority: "normal", status: "new",
+    subject: "Deal 20013", dealId: "", dealNumber: null, partnerKey: "lyon", partnerName: "Centre Lyon", createdAt: "2026-12-14T10:00:00Z", lastMessageAt: "2026-12-14T10:00:00Z" });
+  const g = await call(handler, "GET", "/api/tickets?id=old-ticket-1", { token: "tok-admin" });
+  assert.equal(g.body.ticket.dealNumber, 20013);
+  assert.equal(g.body.ticket.dealId, "deal-otto-13");
+  assert.ok(g.body.messages.some(m => /relié automatiquement/.test(m.body)));
+  const p = await call(handler, "GET", "/api/tickets?id=old-ticket-1", { token: "tok-p1", space: "partner", origin: PARTNER_ORIGIN });
+  assert.ok(!p.body.messages.some(m => /relié/.test(m.body)), "note interne invisible du centre");
+  const t2 = await call(handler, "POST", "/api/tickets", { token: "tok-admin", body: { type: "partner", partnerKey: "paris", subject: "Question", message: "Sans numéro" } });
+  const id2 = t2.body.ticket.id;
+  assert.equal((await call(handler, "POST", "/api/tickets?id=" + id2, { token: "tok-admin", body: { action: "link_deal", dealNumber: 20030 } })).body.error, "deal_introuvable_pour_ce_centre");
+  const ok = await call(handler, "POST", "/api/tickets?id=" + id2, { token: "tok-admin", body: { action: "link_deal", dealNumber: 20031 } });
+  assert.equal(ok.body.ticket.dealNumber, 20031);
+  assert.equal((await call(handler, "POST", "/api/tickets?id=" + id2, { token: "tok-p2", space: "partner", origin: PARTNER_ORIGIN, body: { action: "link_deal", dealNumber: 20031 } })).status, 403);
+});
