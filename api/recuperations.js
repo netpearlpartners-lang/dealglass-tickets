@@ -45,7 +45,9 @@ export function createRecoveriesHandler(deps = {}) {
       try {
         origin = checkOrigin(req);
         const user = await identify(req, wix, config);
-        if (new URL(req.url).searchParams.get("view") === "echecs") return json({ ok: true, failures: await svc.failures(user) }, 200, origin);
+        const view = new URL(req.url).searchParams.get("view");
+        if (view === "echecs") return json({ ok: true, failures: await svc.failures(user) }, 200, origin);
+        if (view === "montants") return json({ ok: true, amounts: await svc.amounts(user) }, 200, origin);
         if (user.role !== "admin") throw new HttpError(403, "reserve_administrateur");
         return json({ ok: true, reasons: svc.reasons() }, 200, origin);
       } catch (e) { return fail(e, origin); }

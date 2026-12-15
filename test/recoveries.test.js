@@ -166,3 +166,27 @@ test("échecs imputables aux centres : refus comptés, pénalités admin, négli
   assert.ok(keys.includes("20104:F:annulation_imputable"));
   assert.ok(!keys.some(k => /:B:|:C:|:D:|:G:/.test(k)));
 });
+
+test("montants réels des DEAL : solde, carte, journal du solde, sinon inconnu ; option assurance", async () => {
+  const { wix, svc } = setup();
+  const t = wix.tables.get(DEALS);
+  t.push(
+    { id: "m-1", dealNumber: 20201, walletPaymentStatus: "paid", walletPaymentCents: 12000 },
+    { id: "m-2", dealNumber: 20202, stripePaymentStatus: "paid", stripeAmountCents: 22800, stripeInsuranceOption: true },
+    { id: "m-3", dealNumber: 20203, walletPaymentStatus: "paid" },
+    { id: "m-4", dealNumber: 20204, walletPaymentStatus: "refunded", walletPaymentCents: 18900 },
+    { id: "m-5", dealNumber: 20205, walletInsuranceOption: true }
+  );
+  if (!wix.tables.get("DGPartnerWalletLedger")) await wix.insert("DGPartnerWalletLedger", { dealNumber: 0, kind: "x" });
+  wix.tables.get("DGPartnerWalletLedger").push(
+    { id: "l-1", dealNumber: 20203, kind: "wallet_deal_payment", state: "confirmed", paidCents: 20910, bundleInsuranceCents: 3900 },
+    { id: "l-2", dealNumber: 20204, kind: "wallet_deal_payment", state: "cancelled", paidCents: 18900 }
+  );
+  await assert.rejects(() => svc.amounts({ role: "partner" }), e => e.code === "reserve_equipe");
+  const a = new Map((await svc.amounts(ADMIN)).map(x => [x.dealId, x]));
+  assert.deepEqual([a.get("m-1").cents, a.get("m-1").source], [12000, "solde"]);
+  assert.deepEqual([a.get("m-2").cents, a.get("m-2").insurance, a.get("m-2").source], [22800, true, "carte"]);
+  assert.deepEqual([a.get("m-3").cents, a.get("m-3").insurance, a.get("m-3").source], [20910, true, "journal"]);
+  assert.equal(a.get("m-4").cents, null, "un DEAL remboursé n'a pas de montant");
+  assert.deepEqual([a.get("m-5").cents, a.get("m-5").insurance], [null, true]);
+});
