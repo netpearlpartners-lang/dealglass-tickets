@@ -871,6 +871,18 @@ function dgWalletCheckoutWidget(deal,official){
       "Il manque "+dgEuros(result.remainingCents)+" pour ce DEAL. Payez la différence par carte : votre solde de "+dgEuros(result.balanceCents)+" est complété, puis le DEAL est réglé automatiquement.":
       "Payez "+dgEuros(result.totalCents)+" par carte : votre solde est rechargé du montant exact, puis le DEAL est réglé automatiquement.";
     }
+    /* Solde réservé à un lot (ex. lot de pare-brise) et DEAL hors lot : la carte directe ne connaît que le pare-brise,
+       donc recharge du montant manquant en crédit libre, puis règlement automatique du DEAL (15/12/2026, DEAL 20213). */
+    const need=Number(result.totalCents)-Math.max(0,Number(result.availableCents)||0);
+    if(dgPayDiffAllowed()&&!result.bundleRequiresInsurance&&result.reservedCents>0&&!dgCardDirectOk(deal)&&
+       Number.isSafeInteger(need)&&need>0&&Number.isSafeInteger(result.totalCents)){
+     const diffCents=Math.max(1000,need);
+     diff.dataset.cents=String(need);
+     diff.dataset.total=String(result.totalCents);diff.dataset.insured=insured?"1":"0";
+     diff.textContent="💳 Payer par carte ("+dgEuros(diffCents)+")";
+     diff.disabled=false;diff.hidden=false;
+     info.textContent="Votre solde est réservé à votre lot de DEAL. Payez "+dgEuros(need)+" par carte : ce montant est ajouté à votre solde, puis le DEAL est réglé automatiquement. Votre lot reste intact.";
+    }
    }
   }catch(error){
    if(index!==requestIndex)return;
