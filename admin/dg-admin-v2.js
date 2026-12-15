@@ -124,7 +124,7 @@ function withUnits(r, index) {
   return { ...r, units: Math.max(1, explicit), unknown: !known };
 }
 const units = rows => rows.reduce((n, r) => n + r.units, 0);
-const unitsLabel = rows => nf.format(units(rows)) + (rows.some(r => r.unknown) ? "*" : "");
+const unitsLabel = rows => nf.format(units(rows));
 
 /* ---------- État ---------- */
 const state = { records: [], centers: [], optimization: new Map(), lastOk: null, busy: false, sort: { key: "assigned", dir: -1 } };
@@ -313,7 +313,7 @@ function rateText(done, base, approx) {
   const r = Math.round(done / base * 100);
   const cls = r >= 80 ? "rate-ok" : r >= 50 ? "rate-mid" : "rate-low";
   const word = r >= 80 ? "bon" : r >= 50 ? "à surveiller" : "faible";
-  return { text: (approx ? "≈ " : "") + r + " %", cls, word };
+  return { text: r + " %", cls, word };
 }
 
 /* ---------- Production de la période (décision de Chris du 15/12/2026) ----------
@@ -374,12 +374,11 @@ function previousRange(mode, range) {
   const n = dayCount(a, b);
   return [addDays(a, -n), addDays(a, -1)];
 }
-const PREV_LABEL = { today: "hier", yesterday: "avant-hier", week: "même jours sem. préc.", prevweek: "semaine d’avant", month: "même période mois préc.", prevmonth: "mois d’avant", year: "même période l’an dernier", "7d": "7 jours précédents", custom: "période précédente" };
+const PREV_LABEL = { today: "hier", yesterday: "avant-hier", week: "sem. préc.", prevweek: "sem. d’avant", month: "mois préc.", prevmonth: "mois d’avant", year: "an dernier", "7d": "7 j préc.", custom: "période préc." };
 function compareText(cur, prev, fmt) {
-  if (prev === null || prev === undefined) return "";
-  const mode = $("fPeriod").value;
-  const delta = prev === 0 ? (cur > 0 ? "nouveau" : "=") : pct.format((cur - prev) / prev);
-  return "vs " + (PREV_LABEL[mode] || "période précédente") + " : " + fmt(prev) + " (" + delta + ")";
+  if (prev === null || prev === undefined || (prev === 0 && cur === 0)) return "";
+  const delta = prev === 0 ? "nouveau" : pct.format((cur - prev) / prev);
+  return delta + " vs " + (PREV_LABEL[$("fPeriod").value] || "période préc.") + " (" + fmt(prev) + ")";
 }
 function setCompare(id, cur, prev, fmt, lowerIsBetter = false) {
   const node = $(id);
@@ -397,18 +396,14 @@ function renderProduction(now, range) {
   setText("kPlaced", unitsLabel(cur.placed));
   setText("kDone", unitsLabel(cur.done));
   setText("kCancelled", unitsLabel(cur.cancelled));
-  setText("kRevenue", eur(cur.revenue.euros) + (cur.revenue.unknown ? "*" : ""));
+  setText("kRevenue", eur(cur.revenue.euros));
   setCompare("kTakenSub", units(cur.taken), prev && units(prev.taken), nf.format);
   setCompare("kPlacedSub", units(cur.placed), prev && units(prev.placed), nf.format);
   setCompare("kDoneSub", units(cur.done), prev && units(prev.done), nf.format);
   setCompare("kCancelledSub", units(cur.cancelled), prev && units(prev.cancelled), nf.format, true);
   setCompare("kRevenueCmp", cur.revenue.euros, prev && prev.revenue.euros, eur);
-  const est = cur.revenue.estimated;
-  setText("kRevenueSub", "RDV placés : " + eur(cur.placedRevenue.euros) + (cur.placedRevenue.unknown ? "*" : "") +
-    (!state.amountsOk ? " · prix réels en cours de chargement (tarif catalogue)" :
-      est ? " · dont " + eur(cur.revenue.estimatedEuros) + " estimés au tarif catalogue (" + est + " DEAL sans montant réglé)" : " · prix réels réglés") +
-    (cur.revenue.unknown ? " · * " + cur.revenue.unknown + " sans vitrage précis, non chiffré" + (cur.revenue.unknown > 1 ? "s" : "") : ""));
-  setText("kPeriodLabel", "Du " + dayLabel.format(new Date(range[0] + "T12:00:00Z")) + " au " + dayLabel.format(new Date(range[1] + "T12:00:00Z")) + (prevR ? " · comparé au " + dayLabel.format(new Date(prevR[0] + "T12:00:00Z")) + " – " + dayLabel.format(new Date(prevR[1] + "T12:00:00Z")) : ""));
+  setText("kRevenueSub", "Placés : " + eur(cur.placedRevenue.euros));
+  setText("kPeriodLabel", range[0] === range[1] ? dayLabel.format(new Date(range[0] + "T12:00:00Z")) : dayLabel.format(new Date(range[0] + "T12:00:00Z")) + " – " + dayLabel.format(new Date(range[1] + "T12:00:00Z")));
 }
 
 function renderKpis(scoped, now) {
@@ -420,7 +415,7 @@ function renderKpis(scoped, now) {
   const k = $("kRate");
   k.textContent = rate.text;
   k.className = rate.cls;
-  setText("kRateSub", (rate.word ? "Niveau " + rate.word + " · " : "") + (state.failuresOk ? failed.length + " échec" + (failed.length > 1 ? "s" : "") + " imputable" + (failed.length > 1 ? "s" : "") + " aux centres" : "échecs des centres en cours de chargement"));
+  setText("kRateSub", "");
 }
 
 const stillToDispatch = r => !r.realizedAt && !["paid", "accepted", "assigned", "realized"].includes(norm(r.status)) && !isCancelled(r);
@@ -554,7 +549,7 @@ function renderCenters(scoped, now) {
     name.append(btn);
     if (x.c.city) name.append(el("div", x.c.city, "note"));
     const rate = rateText(x.done, units(x.dueRows) + x.failures, x.dueRows.some(r => r.unknown) || !state.failuresOk);
-    const rateCell = el("td", rate.word ? rate.text + " (" + rate.word + ")" : rate.text, "num " + rate.cls);
+    const rateCell = el("td", rate.text, "num " + rate.cls);
     tr.append(
       name,
       el("td", unitsLabel(x.assignedRows), "num"),
@@ -601,7 +596,7 @@ async function loadFinance() {
       const cmp = $("fin" + id + "Cmp");
       if (v && isSafeCount(v.currentCents) && isSafeCount(v.previousCents) && v.currentCents === d[field]) {
         const delta = v.currentCents - v.previousCents;
-        cmp.textContent = (v.previousCents === 0 ? (delta > 0 ? "Nouveau" : "=") : pct.format(delta / v.previousCents)) + " vs " + label + " (à durée égale)";
+        cmp.textContent = (v.previousCents === 0 ? (delta > 0 ? "nouveau" : "") : pct.format(delta / v.previousCents) + " vs " + label);
         cmp.style.color = delta > 0 ? "var(--ok)" : delta < 0 ? "var(--bad)" : "";
       } else {
         cmp.textContent = "";
