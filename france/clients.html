@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101214">
+<title>Clients — DEALGLASS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/dg-admin-sidebar.css?v=6">
+<style>
+:root{color-scheme:dark;--bg:#101214;--panel:#1c1d23;--panel2:#16171c;--line:#3a3644;--text:#f5f3f8;--muted:#c2bccb;--accent:#7750f1;--accent2:#c9b8ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Manrope,Arial,sans-serif}
+a{color:var(--accent2)}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+main{padding:24px 28px 80px;max-width:1500px}
+h1{font-size:28px;line-height:1.2;margin:0}
+h2{font-size:20px;margin:0 0 12px}
+h3{font-size:15px;margin:22px 0 10px;color:#d9c7ff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid #8c74d6;background:#2d2540;color:#fff;font:800 13px Manrope,Arial,sans-serif;cursor:pointer;text-decoration:none}
+.btn:hover{background:#3b3056}
+.muted,.status{color:var(--muted);font-size:13px}
+form.search{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+input[type=search]{flex:1;min-width:260px;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:600 15px Manrope,Arial,sans-serif}
+.layout{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.cl-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cl-item{text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--text);cursor:pointer;font:inherit}
+.cl-item:hover,.cl-item.active{border-color:#8c74d6;background:#241f33}
+.cl-item strong{display:block}
+.cl-item small{display:block;color:var(--muted)}
+.cl-coords{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}
+.cl-coords dt{color:var(--muted);font-weight:800;font-size:12px}
+.cl-coords dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px}
+.table-wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<section id="clChecking" class="card"><p>Vérification de votre accès…</p></section>
+<section id="clLocked" class="card" hidden>
+<h2>Accès réservé à l’équipe DEALGLASS</h2>
+<p>Connectez-vous d’abord à votre espace collaborateur ou à l’administration.</p>
+<a class="btn" href="/espace-collaborateur.html">Se connecter</a>
+</section>
+
+<div id="clWorkspace" hidden>
+<div class="top">
+<h1>👤 Clients</h1>
+<a class="btn" href="/espace-collaborateur.html">← Espace collaborateur</a>
+</div>
+<div class="layout">
+<section class="card" aria-labelledby="clSearchTitle">
+<h2 id="clSearchTitle">Rechercher un client</h2>
+<form class="search" id="clForm" role="search">
+<input id="clQ" type="search" autocomplete="off" maxlength="100" placeholder="Téléphone, nom ou e-mail" aria-label="Téléphone, nom ou e-mail du client">
+</form>
+<p id="clStatus" class="status" role="status" aria-live="polite">Tapez au moins 2 lettres, ou 6 chiffres du téléphone.</p>
+<div id="clResults" class="cl-list"></div>
+</section>
+<section class="card table-wrap" id="clFiche" aria-live="polite" hidden></section>
+</div>
+</div>
+</main>
+<script src="/js/dg-admin-sidebar.js?v=20261215-clients-v1" defer></script>
+<script type="module" src="/js/dg-clients-page.js?v=20261215-v1"></script>
+</body>
+</html>
