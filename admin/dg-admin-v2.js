@@ -217,6 +217,17 @@ async function loadFailures() {
     if (res.ok && j.ok && Array.isArray(j.failures)) { state.failures = j.failures; state.failuresOk = true; render(); }
   } catch { /* le taux reste calculé sans les échecs : signalé par un astérisque */ }
 }
+/* Prix réels des DEAL (montant réglé : remises centre et lot déduites, suivi assurance 39 € inclus) — décision de Chris du 15/12/2026. */
+const AMOUNTS_URL = "https://dealglass-tickets.vercel.app/api/recuperations?view=montants";
+async function loadAmounts() {
+  try {
+    const token = await accessToken();
+    if (!token) return;
+    const res = await fetch(AMOUNTS_URL, { cache: "no-store", credentials: "omit", headers: { Authorization: "Bearer " + token, "X-DG-Space": "team" }, signal: AbortSignal.timeout(30000) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.ok && Array.isArray(j.amounts)) { state.amounts = new Map(j.amounts.filter(a => a && a.dealId).map(a => [String(a.dealId), a])); state.amountsOk = true; render(); }
+  } catch { /* le CA reste estimé au tarif catalogue : signalé sous la tuile */ }
+}
 function failuresFor(range, key) {
   if (!state.failuresOk || !range) return [];
   const byId = new Map(state.records.map(r => [r.id, r]));
@@ -251,6 +262,7 @@ async function loadData() {
   }
   state.records = buckets.flatMap(b => data[b].map(d => withUnits(mapDeal(d, b), index)));
   void loadFailures();
+  void loadAmounts();
   state.centers = data.allCenters
     .filter(c => c && c.active === true && clean(c.partnerKey))
     .map(c => ({ key: clean(c.partnerKey), name: clean(c.partnerName) || clean(c.partnerKey), city: clean(c.city) }))
@@ -327,6 +339,13 @@ function glazingPrice(r) {
   }
   return { euros, unknown };
 }
+const INSURANCE_EUROS = 39;
+function dealPrice(r) {
+  const a = state.amounts && state.amounts.get(r.id);
+  if (a && Number.isSafeInteger(a.cents) && a.cents > 0) return { euros: a.cents / 100, unknown: false, estimated: false };
+  const p = glazingPrice(r);
+  return { euros: p.euros + (a && a.insurance ? INSURANCE_EUROS : 0), unknown: p.unknown, estimated: true };
+}
 const placedKey = (r, now) => isAccepted(r, now) ? (parisDateKey(r.dealAcceptedAt || r.assignedAt || r.realizedAt) || bookingKey(r) || receivedKey(r)) : "";
 const doneKey = (r, now) => isDone(r, now) ? (parisDateKey(r.realizedAt) || bookingKey(r)) : "";
 const cancelKey = r => isCancelled(r) ? (parisDateKey(r.cancelledAt) || receivedKey(r)) : "";
@@ -335,7 +354,7 @@ function production(range, now) {
   const rows = state.records.filter(inCenter);
   const done = rows.filter(r => inR(doneKey(r, now)));
   const placed = rows.filter(r => inR(placedKey(r, now)));
-  const money = list => list.reduce((a, r) => { const p = glazingPrice(r); a.euros += p.euros; if (p.unknown) a.unknown++; return a; }, { euros: 0, unknown: 0 });
+  const money = list => list.reduce((a, r) => { const p = dealPrice(r); a.euros += p.euros; if (p.unknown) a.unknown++; if (p.estimated) { a.estimated++; a.estimatedEuros += p.euros; } return a; }, { euros: 0, unknown: 0, estimated: 0, estimatedEuros: 0 });
   return {
     taken: rows.filter(r => inR(receivedKey(r))),
     placed, done,
@@ -384,8 +403,11 @@ function renderProduction(now, range) {
   setCompare("kDoneSub", units(cur.done), prev && units(prev.done), nf.format);
   setCompare("kCancelledSub", units(cur.cancelled), prev && units(prev.cancelled), nf.format, true);
   setCompare("kRevenueCmp", cur.revenue.euros, prev && prev.revenue.euros, eur);
+  const est = cur.revenue.estimated;
   setText("kRevenueSub", "RDV placés : " + eur(cur.placedRevenue.euros) + (cur.placedRevenue.unknown ? "*" : "") +
-    (cur.revenue.unknown ? " · * " + cur.revenue.unknown + " DEAL réalisé" + (cur.revenue.unknown > 1 ? "s" : "") + " sans vitrage précis, non chiffré" + (cur.revenue.unknown > 1 ? "s" : "") : ""));
+    (!state.amountsOk ? " · prix réels en cours de chargement (tarif catalogue)" :
+      est ? " · dont " + eur(cur.revenue.estimatedEuros) + " estimés au tarif catalogue (" + est + " DEAL sans montant réglé)" : " · prix réels réglés") +
+    (cur.revenue.unknown ? " · * " + cur.revenue.unknown + " sans vitrage précis, non chiffré" + (cur.revenue.unknown > 1 ? "s" : "") : ""));
   setText("kPeriodLabel", "Du " + dayLabel.format(new Date(range[0] + "T12:00:00Z")) + " au " + dayLabel.format(new Date(range[1] + "T12:00:00Z")) + (prevR ? " · comparé au " + dayLabel.format(new Date(prevR[0] + "T12:00:00Z")) + " – " + dayLabel.format(new Date(prevR[1] + "T12:00:00Z")) : ""));
 }
 
