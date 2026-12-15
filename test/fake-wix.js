@@ -2,7 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "../lib/rules.js";
 
-export function createFakeWix({ members = {}, data = {} } = {}) {
+export function createFakeWix({ members = {}, data = {}, contacts = [] } = {}) {
+  const contactRows = contacts.map(c => ({ revision: 1, ...c }));
+  const contactUpdates = [];
   const tables = new Map(Object.entries(data).map(([k, rows]) => [k, rows.map(r => ({ ...r }))]));
   const sent = [];
   const table = name => { if (!tables.has(name)) tables.set(name, []); return tables.get(name); };
@@ -54,6 +56,29 @@ export function createFakeWix({ members = {}, data = {} } = {}) {
       Object.assign(r, fields);
       return { ...r };
     },
-    async sendEmail(e) { sent.push(e); return { emailTransmission: { id: randomUUID(), status: "ACCEPTED" } }; }
+    async sendEmail(e) { sent.push(e); return { emailTransmission: { id: randomUUID(), status: "ACCEPTED" } }; },
+    contactRows, contactUpdates,
+    /* Recherche simulée : le texte doit apparaître tel quel dans le nom, un e-mail ou un téléphone enregistré. */
+    async contactsSearch(search, limit = 20) {
+      const t = String(search).toLowerCase();
+      return contactRows.filter(c => {
+        const i = c.info || {};
+        const hay = [i.name?.first, i.name?.last, ...(i.emails?.items || []).map(e => e.email), ...(i.phones?.items || []).map(p => p.phone)]
+          .filter(Boolean).map(x => String(x).toLowerCase());
+        return hay.some(h => h.includes(t));
+      }).slice(0, limit).map(c => structuredClone(c));
+    },
+    async contactGet(id) { const c = contactRows.find(x => x.id === id); return c ? structuredClone(c) : null; },
+    async contactUpdate(id, revision, info) {
+      const c = contactRows.find(x => x.id === id);
+      if (!c) throw new HttpError(404, "introuvable");
+      if (c.revision !== revision) throw new HttpError(409, "wix_409");
+      contactUpdates.push({ id, revision, info: structuredClone(info) });
+      c.info = { ...c.info, ...structuredClone(info) };
+      c.revision++;
+      const pe = (c.info.emails?.items || []).find(e => e.primary), pp = (c.info.phones?.items || []).find(p => p.primary);
+      c.primaryInfo = { email: pe?.email || c.primaryInfo?.email, phone: pp?.phone || c.primaryInfo?.phone };
+      return structuredClone(c);
+    }
   };
 }
