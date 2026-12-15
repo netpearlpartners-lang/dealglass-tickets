@@ -807,6 +807,7 @@ function dgWalletCheckoutWidget(deal,official){
    if(result.currency!=="EUR"||!Number.isSafeInteger(result.totalCents)||
       !Number.isSafeInteger(result.balanceCents)||result.insuranceOption!==insured)
     throw Error("réponse_invalide");
+   box.dispatchEvent(new CustomEvent("dg-wallet-quote",{detail:{balanceCents:result.balanceCents}}));
    const protectedPrice=dgOttoProtectedPrice(deal,insured,result);
    if(protectedPrice&&(protectedPrice.blocked||result.totalCents!==protectedPrice.totalCents)){
     const explanation=protectedPrice.blocked?protectedPrice.detail:
@@ -886,6 +887,7 @@ function dgWalletCheckoutWidget(deal,official){
    }
   }catch(error){
    if(index!==requestIndex)return;
+   box.dispatchEvent(new CustomEvent("dg-wallet-quote",{detail:{balanceCents:0,error:true}}));
    amounts.textContent="Solde momentanément indisponible.";
    info.textContent=dgWalletError(error.message);
    pay.disabled=true;pay.textContent="Règlement indisponible";
@@ -1131,6 +1133,14 @@ function render(deals,enabled){
     });
     actions.append(stripe);
     card.append(stripeHelp,stripeStatus);
+    /* Centre avec un solde : le paiement carte « prix complet » est masqué, seul le parcours
+       « Payer la différence par carte » (solde déduit) reste proposé (15/12/2026, demande de Chris). */
+    stripe.hidden=true;stripeHelp.hidden=true;
+    payment.box.addEventListener("dg-wallet-quote",event=>{
+     const withBalance=(Number(event.detail?.balanceCents)||0)>0;
+     stripe.hidden=withBalance;stripeHelp.hidden=withBalance;
+     if(withBalance&&!stripe.disabled)stripeStatus.textContent="";
+    });
    }
    window.setTimeout(()=>{if(payment.box.isConnected)void payment.refreshQuote();},50);
   }
