@@ -676,7 +676,13 @@ function dgPayDiffAllowed(){
   return window.localStorage.getItem("dg_paydiff_test")==="1";
  }catch{return false;}
 }
-function dgRememberPayDiff(deal,official){try{window.localStorage.setItem(DG_PAYDIFF,JSON.stringify({id:String(deal.id),official:String(official||""),at:Date.now()}));}catch{}}
+function dgRememberPayDiff(deal,official,extra={}){try{window.localStorage.setItem(DG_PAYDIFF,JSON.stringify({id:String(deal.id),official:String(official||""),totalCents:Number(extra.totalCents)||0,insured:extra.insured===true,at:Date.now()}));}catch{}}
+/* Le paiement direct par carte (Stripe Checkout) n'est reconnu par le serveur que pour un pare-brise seul.
+   Pour les autres vitrages, la carte passe par une recharge du solde suivie du règlement automatique du DEAL. */
+function dgCardDirectOk(d){
+ const g=String(d?.glazing||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z+]/g,"");
+ return g==="parebrise";
+}
 function dgForgetPayDiff(){try{window.localStorage.removeItem(DG_PAYDIFF);}catch{}}
 function dgReadPayDiff(){
  try{
@@ -685,12 +691,31 @@ function dgReadPayDiff(){
  }catch{}
  dgForgetPayDiff();return null;
 }
+/* Retour de Stripe après « Payer par carte » : la recharge est créditée, le DEAL est réglé aussitôt avec le solde,
+   au montant et avec l'option déjà acceptés par le centre ; sinon le centre termine lui-même. */
+async function dgSettleAfterTopup(pending){
+ if(!pending?.id||!(pending.totalCents>0))return false;
+ try{
+  const q=await api("/health?walletPayment=quote&dealId="+encodeURIComponent(pending.id)+"&insuranceOption="+(pending.insured===true));
+  if(q.alreadyPaid===true)return true;
+  if(q.canPay!==true||q.totalCents!==pending.totalCents||q.insuranceOption!==(pending.insured===true))return false;
+  message("✅ Solde rechargé. Règlement du DEAL "+(pending.official||"")+" en cours… Ne fermez pas la page.");
+  const r=await api("/health?walletPayment=pay",{method:"POST",body:{action:"wallet.pay",dealId:pending.id,insuranceOption:pending.insured===true,confirmed:true}});
+  if(r.paid!==true)return false;
+  window.dispatchEvent(new CustomEvent("dg-wallet-paid",{detail:{dealId:pending.id,amountCents:r.amountCents}}));
+  try{await refresh();}catch(e){}
+  message("✅ Paiement par carte confirmé : DEAL "+(pending.official||"")+" réglé ("+dgEuros(q.totalCents)+"). Les coordonnées du client sont accessibles.");
+  try{const ok=await showPaidDetails(pending.id,"wallet");if(ok)dgDealSuccess("paid",pending.official||"");}catch(e){}
+  return true;
+ }catch(e){return false;}
+}
 window.addEventListener("dg-wallet-paid",async event=>{
  if(event?.detail?.dealId)return;
  const pending=dgReadPayDiff();
  if(!pending)return;
  dgForgetPayDiff();
  try{await refresh();}catch(e){}
+ if(await dgSettleAfterTopup(pending))return;
  document.querySelector('[data-partner-view="all"]')?.click();
  setTimeout(()=>{
   message("✅ Solde rechargé. Dernière étape : réglez le DEAL "+(pending.official||"")+" avec votre solde (bouton « Confirmer et payer … avec mon solde »).");
@@ -723,11 +748,12 @@ function dgWalletCheckoutWidget(deal,official){
   const cents=Math.max(1000,missing);
   if(cents>500000)return;
   const extra=cents>missing?"\n\nLe minimum de recharge est de 10 € : le surplus restera sur votre solde.":"";
-  if(!window.confirm("Recharger votre solde de "+dgEuros(cents)+" par carte avec Stripe ?"+extra+"\n\nÀ votre retour, il restera à valider le règlement du DEAL "+official+" avec votre solde."))return;
+  const total=Number(diff.dataset.total)||0,insured=diff.dataset.insured==="1";
+  if(!window.confirm("Payer le DEAL "+official+" par carte ?\n\n1. Paiement sécurisé Stripe de "+dgEuros(cents)+" (rechargement de votre solde)."+extra+"\n2. À votre retour, le DEAL est réglé automatiquement avec votre solde : "+dgEuros(total)+(insured?" (avec gestion assurance)":"")+".\n\nContinuer ?"))return;
   diff.disabled=true;
   status.textContent="Ouverture du paiement sécurisé Stripe…";status.dataset.state="";
   try{
-   dgRememberPayDiff(deal,official);
+   dgRememberPayDiff(deal,official,{totalCents:total,insured});
    const data=await api("/health?walletTopup=1",{method:"POST",body:{method:"card",amountCents:cents}});
    const link=new URL(data.checkoutUrl||"");
    if(link.protocol!=="https:"||link.hostname!=="checkout.stripe.com")throw Error("lien_non_verifie");
@@ -835,12 +861,15 @@ function dgWalletCheckoutWidget(deal,official){
         ". Vous pouvez payer cet autre DEAL avec Stripe.":
       "Il manque "+dgEuros(result.remainingCents)+" pour ce DEAL. Vous pouvez payer par carte avec Stripe.";
     if(dgPayDiffAllowed()&&!result.bundleRequiresInsurance&&!(result.reservedCents>0)&&
-       Number.isSafeInteger(result.remainingCents)&&result.remainingCents>0&&result.balanceCents>0){
+       Number.isSafeInteger(result.remainingCents)&&result.remainingCents>0&&result.balanceCents>=0&&(result.balanceCents>0||!dgCardDirectOk(deal))){
      const diffCents=Math.max(1000,result.remainingCents);
      diff.dataset.cents=String(result.remainingCents);
-     diff.textContent="💳 Payer la différence par carte ("+dgEuros(diffCents)+")";
+     diff.dataset.total=String(result.totalCents);diff.dataset.insured=insured?"1":"0";
+     diff.textContent=result.balanceCents>0?"💳 Payer la différence par carte ("+dgEuros(diffCents)+")":"💳 Payer par carte ("+dgEuros(diffCents)+")";
      diff.disabled=false;diff.hidden=false;
-     info.textContent="Il manque "+dgEuros(result.remainingCents)+" pour ce DEAL. Rechargez la différence par carte, puis réglez le DEAL avec votre solde de "+dgEuros(result.balanceCents)+". Vous pouvez aussi payer le DEAL en entier par carte.";
+     info.textContent=result.balanceCents>0?
+      "Il manque "+dgEuros(result.remainingCents)+" pour ce DEAL. Payez la différence par carte : votre solde de "+dgEuros(result.balanceCents)+" est complété, puis le DEAL est réglé automatiquement.":
+      "Payez "+dgEuros(result.totalCents)+" par carte : votre solde est rechargé du montant exact, puis le DEAL est réglé automatiquement.";
     }
    }
   }catch(error){
@@ -1060,7 +1089,7 @@ function render(deals,enabled){
    const payment=dgWalletCheckoutWidget(d,official);
    triggerQuote=()=>payment.refreshQuote();
    card.append(insurance,payment.box);
-   if(enabled){
+   if(enabled&&dgCardDirectOk(d)){
     const stripe=element("button","💳 Payer par carte","btn alt");
     stripe.type="button";
     const stripeHelp=element("p","💳 Plusieurs cartes possibles : ajoutez une nouvelle carte à chaque achat, cochez « Enregistrer mon moyen de paiement » dans Stripe, puis choisissez parmi vos cartes enregistrées lors des DEAL suivants. Vous pourrez aussi supprimer une carte enregistrée dans Stripe. Aucun paiement automatique.","dg-stripe-save-note");
