@@ -807,7 +807,7 @@ function dgWalletCheckoutWidget(deal,official){
    if(result.currency!=="EUR"||!Number.isSafeInteger(result.totalCents)||
       !Number.isSafeInteger(result.balanceCents)||result.insuranceOption!==insured)
     throw Error("réponse_invalide");
-   box.dispatchEvent(new CustomEvent("dg-wallet-quote",{detail:{balanceCents:result.balanceCents}}));
+   box.dispatchEvent(new CustomEvent("dg-wallet-quote",{detail:{balanceCents:result.balanceCents,centerDiscountCents:Number(result.centerDiscountCents)||0}}));
    const protectedPrice=dgOttoProtectedPrice(deal,insured,result);
    if(protectedPrice&&(protectedPrice.blocked||result.totalCents!==protectedPrice.totalCents)){
     const explanation=protectedPrice.blocked?protectedPrice.detail:
@@ -862,7 +862,7 @@ function dgWalletCheckoutWidget(deal,official){
         ". Vous pouvez payer cet autre DEAL avec Stripe.":
       "Il manque "+dgEuros(result.remainingCents)+" pour ce DEAL. Vous pouvez payer par carte avec Stripe.";
     if(dgPayDiffAllowed()&&!result.bundleRequiresInsurance&&!(result.reservedCents>0)&&
-       Number.isSafeInteger(result.remainingCents)&&result.remainingCents>0&&result.balanceCents>=0&&(result.balanceCents>0||!dgCardDirectOk(deal))){
+       Number.isSafeInteger(result.remainingCents)&&result.remainingCents>0&&result.balanceCents>=0&&(result.balanceCents>0||!dgCardDirectOk(deal)||Number(result.centerDiscountCents)>0)){ /* remise centre : la carte directe ne l'applique pas (17/12/2026, HO MY GLASS) */
      const diffCents=Math.max(1000,result.remainingCents);
      diff.dataset.cents=String(result.remainingCents);
      diff.dataset.total=String(result.totalCents);diff.dataset.insured=insured?"1":"0";
@@ -1138,7 +1138,8 @@ function render(deals,enabled){
        « Payer la différence par carte » (solde déduit) reste proposé (15/12/2026, demande de Chris). */
     stripe.hidden=true;stripeHelp.hidden=true;
     payment.box.addEventListener("dg-wallet-quote",event=>{
-     const withBalance=(Number(event.detail?.balanceCents)||0)>0;
+     /* 17/12/2026 : centre avec remise (ex. HO MY GLASS 150 €) : la carte directe facture le prix catalogue, donc masquée ; la carte passe par la recharge du solde au prix remisé. */
+     const withBalance=(Number(event.detail?.balanceCents)||0)>0||(Number(event.detail?.centerDiscountCents)||0)>0;
      stripe.hidden=withBalance;stripeHelp.hidden=withBalance;
      if(withBalance&&!stripe.disabled)stripeStatus.textContent="";
     });
