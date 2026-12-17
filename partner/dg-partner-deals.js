@@ -985,9 +985,10 @@ function render(deals,enabled){
   const volume=dgPartnerGlazingVolume(d.glazing);
   card.append(element("span",volume.unknown?"Vitrage à préciser · nombre de DEAL non définitif":volume.units+" vitrage"+(volume.units>1?"s":"")+" · "+volume.units+" DEAL","dg-partner-deal-units"));
   if(d.offerOutsideZone===true)card.append(element("div","📍 PROPOSITION HORS SECTEUR · Acceptation ou refus : aucun bonus ni pénalité sur le score de performance.","dg-out-zone-card"));
-  const proposal=paid?d:{...d,plate:"",plate2:"",plate3:"",insurance:"",insurance2:"",insurance3:"",notes:""};
+  /* 17/12/2026 (Chris) : immatriculation et assurance visibles avant acceptation ; seules les notes restent protégées jusqu'au paiement. */
+  const proposal=paid?d:{...d,notes:""};
   card.append(dgNoContactDetails(proposal));
-  if(!paid)card.append(element("p","🔒 Coordonnées, immatriculation, assurance et documents protégés jusqu’au paiement confirmé de ce DEAL.","dg-payments-locked"));
+  if(!paid)card.append(element("p","🔒 Coordonnées du client et documents protégés jusqu’au paiement confirmé de ce DEAL.","dg-payments-locked"));
   const actions=element("div",undefined,"buttons");
   if(paid){
    const docBadge=element("span",undefined,"dg-partner-doc-unread");docBadge.dataset.dgDocDeal=String(d.id);dgDocBadge(docBadge,dgDocCounts.get(String(d.id))||0);head.append(docBadge);
