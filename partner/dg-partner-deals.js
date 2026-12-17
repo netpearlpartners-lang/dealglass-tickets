@@ -390,8 +390,8 @@ function dgBaseAmount(raw){
  const value=text(raw).toLowerCase();
  if(!value||/renseigner|préciser|preciser|confirmer|inconnu/.test(value)||/[+;]/.test(value))return null;
  if(/pare.brise/.test(value))return 189;
- if(/lunette arrière|lunette arriere/.test(value))return 150;
- if(/vitre latérale|vitre laterale/.test(value))return 69;
+ if(/lunette arrière|lunette arriere/.test(value))return 189;
+ if(/vitre latérale|vitre laterale|custode/.test(value))return 75; /* tarifs serveur (17/12/2026) : lunette 189 €, latérale/custode 75 € */
  if(/toit panoramique|camping.car|poids lourd/.test(value))return 200;
  return null;
 }
